@@ -4,6 +4,7 @@ import * as NodeFSP from "node:fs/promises";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { CodexSettings } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
+import { devspaceCodexEnvironment } from "../../devspace/policy.ts";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
@@ -107,9 +108,13 @@ export function withCodexSqliteHome(
   layout: CodexHomeLayout,
   environment: NodeJS.ProcessEnv,
 ): NodeJS.ProcessEnv {
+  const routed = devspaceCodexEnvironment(
+    { homePath: layout.effectiveHomePath ?? "" },
+    environment,
+  );
   // A root sqlite_home in the shared config.toml still wins over this, for every instance alike.
-  if (layout.mode !== "authOverlay" || environment.CODEX_SQLITE_HOME?.trim()) return environment;
-  return { ...environment, CODEX_SQLITE_HOME: layout.sharedHomePath };
+  if (layout.mode !== "authOverlay" || routed.CODEX_SQLITE_HOME?.trim()) return routed;
+  return { ...routed, CODEX_SQLITE_HOME: layout.sharedHomePath };
 }
 
 const CodexShadowHomeContext = {

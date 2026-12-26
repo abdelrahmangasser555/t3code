@@ -20,6 +20,7 @@ import {
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import { defaultDevspaceBaseDir, devspaceEnabled } from "./devspace/config.ts";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -346,6 +347,7 @@ export const expandHomePath = Effect.fn(function* (input: string) {
 export const resolveBaseDir = Effect.fn(function* (raw: string | undefined) {
   const { join, resolve } = yield* Path.Path;
   if (!raw || raw.trim().length === 0) {
+    if (devspaceEnabled()) return defaultDevspaceBaseDir();
     return join(yield* HostProcess.HomeDirectory, ".t3");
   }
   return resolve(yield* expandHomePath(raw.trim()));

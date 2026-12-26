@@ -587,6 +587,17 @@ export default defineConfig({
         rules: Object.fromEntries(Object.keys(EFFECT_RULES).map((rule) => [rule, "off" as const])),
       },
       {
+        // The DevSpace overlay is a standalone Node launcher and HTTP server.
+        files: ["apps/server/src/devspace/**"],
+        rules: {
+          "effecttsgo/node-builtin-import": "off",
+          "effecttsgo/global-date": "off",
+          "effecttsgo/global-fetch": "off",
+          "effecttsgo/global-timers": "off",
+          "effecttsgo/extends-native-error": "off",
+        },
+      },
+      {
         // The clients have no Effect platform layer to supply these.
         files: [
           "apps/web/**",

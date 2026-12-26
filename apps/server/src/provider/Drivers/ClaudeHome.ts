@@ -12,6 +12,7 @@ import {
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
+import { devspaceClaudeEnvironment } from "../../devspace/policy.ts";
 import { parseGitfileTarget } from "../../project/worktreeContainer.ts";
 import { readClaudeSettingsEnv } from "./ClaudeSkills.ts";
 
@@ -41,13 +42,13 @@ export const makeClaudeEnvironment = Effect.fn("makeClaudeEnvironment")(function
 ): Effect.fn.Return<NodeJS.ProcessEnv, never, Path.Path> {
   const resolvedBaseEnv = baseEnv ?? process.env;
   const homePath = config.homePath.trim();
-  if (homePath.length === 0) return resolvedBaseEnv;
+  if (homePath.length === 0) return devspaceClaudeEnvironment(config, resolvedBaseEnv);
   const resolvedHomePath = yield* resolveClaudeHomePath(config);
-  return {
+  return devspaceClaudeEnvironment(config, {
     ...resolvedBaseEnv,
     // Changing HOME hides macOS Keychain credentials; use CLAUDE_CONFIG_DIR to keep login access.
     CLAUDE_CONFIG_DIR: resolvedHomePath,
-  };
+  });
 });
 
 // A Claude Code session that launched T3 exports these. A claude spawned with them acts as part of
@@ -91,12 +92,15 @@ export const mergeClaudeProcessEnvironment = Effect.fn("mergeClaudeProcessEnviro
     yield* mergeProviderInstanceEnvironment(instanceEnvironment, baseEnvironment),
   );
   // A turned-off Claude never runs, so its settings stay unread.
-  if (!config.enabled) return environment;
+  if (!config.enabled) return devspaceClaudeEnvironment(config, environment);
   const settingsEntrypoint = (yield* readClaudeSettingsEnv(config, undefined, environment))
     .CLAUDE_CODE_ENTRYPOINT;
-  return settingsEntrypoint
-    ? { ...environment, CLAUDE_CODE_ENTRYPOINT: settingsEntrypoint }
-    : environment;
+  return devspaceClaudeEnvironment(
+    config,
+    settingsEntrypoint
+      ? { ...environment, CLAUDE_CODE_ENTRYPOINT: settingsEntrypoint }
+      : environment,
+  );
 });
 
 /** managed-mcp.json excludes other MCP config and forbids --strict-mcp-config; omit the flag when present. */

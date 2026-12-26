@@ -5,6 +5,19 @@ import { enableCliCompileCache } from "./cliCompileCache.ts";
 // paths dispatch before the full CLI module graph (seconds of evaluation) loads.
 export async function runCliCommand() {
   const command = process.argv[2];
+  if (command === "devspace") {
+    const { runDevspaceCli } = await import("./devspace/cli.ts");
+    try {
+      if (await runDevspaceCli()) return;
+    } catch (error) {
+      process.stderr.write(
+        (error instanceof Error ? error.message : "DevSpace command failed.") +
+          String.fromCharCode(10),
+      );
+      process.exitCode = 1;
+      return;
+    }
+  }
   if (process.argv.length === 3 && (command === "--version" || command === "-v")) {
     // SSH setup probes the installed version; it needs neither the socket guards nor Effect.
     const { printCliVersion } = await import("./cliVersion.ts");

@@ -1,3 +1,4 @@
+import { devspaceCodexEnvironment } from "../devspace/policy.ts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -322,7 +323,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
       const serviceTier =
         resolved || fellBack ? undefined : getCodexServiceTierOptionValue(modelSelection);
       const binary = effectiveConfig.binaryPath || "codex";
-      const env = {
+      const env = devspaceCodexEnvironment(effectiveConfig, {
         ...codexAppServerEnvironment(effectiveEnvironment),
         ...(effectiveConfig.homePath
           ? {
@@ -332,7 +333,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
               ),
             }
           : {}),
-      };
+      });
       const enabledMcpServers = yield* listEnabledMcpServers({
         operation,
         binary,
