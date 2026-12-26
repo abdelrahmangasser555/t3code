@@ -2,6 +2,32 @@
 
 The DevSpace integration is disabled by default. Set `T3CODE_DEVSPACE=1` or `G3CODE_DEVSPACE=1`, or start the server with `t3 devspace start`, which enables it automatically. Without the flag, T3 Code behaves as upstream.
 
+## Application name
+
+In DevSpace mode the app is named **G3 Code**. To change the default, edit one line in
+[`packages/shared/src/devspaceBrand.ts`](../../packages/shared/src/devspaceBrand.ts):
+
+```ts
+export const DEVSPACE_CODE_APP_NAME = "G3 Code";
+```
+
+Rebuild after changing that line. To change the name without rebuilding, set an environment
+variable on the server and restart it:
+
+```sh
+DEVSPACE_CODE_APP_NAME="Custom Code" t3 devspace start --subscription personal
+```
+
+The environment variable takes precedence over the constant. The server sends the name to the
+web UI when it serves the page. The name applies to the sidebar, logos, icons, page and window
+titles, interface text and translations, provider settings, CLI, status, and release metadata.
+With DevSpace mode off, the app keeps its upstream name.
+
+Renaming does not move existing data or break integrations. The stable app identifier
+`appId: "g3-code"`, the `.g3code` data directory, the `t3` command, and the `T3CODE_*` and
+`G3CODE_DEVSPACE` environment variables stay the same. Status and release metadata include
+`displayName` and a derived `brandSlug` (for example, `custom-code`).
+
 ## Launch contract
 
 OS Dev Box runs the server in the foreground and opens its URL in a separate managed window:
@@ -38,9 +64,9 @@ The server binds to loopback by default. The DevSpace gateway or OS Dev Box forw
 
 In **pooled** mode, G3 Code provides locked Claude and Codex providers named as the DevSpace default subscription. The built-in default providers are disabled. The token is injected into the managed provider processes at launch and is not written to settings or returned to clients. The web, desktop, and mobile provider settings replace the credential editor with a read-only notice. If the proxy is unavailable, requests fail; there is no direct fallback.
 
-In **personal** mode, G3 Code runs as a local sidecar and uses the user's own subscriptions and keys through the normal T3 Code provider settings.
+In **personal** mode, G3 Code runs as a local sidecar and uses the user's own subscriptions and keys through the normal provider settings.
 
-Both modes disable telemetry, T3 Connect, and T3 Code's own updates.
+Both modes disable telemetry, the upstream remote-connection service, and the app's own updates.
 
 ## Shared workspaces and MCP harness
 
@@ -61,11 +87,11 @@ OpenBot connects to `POST /mcp` on the harness port using Streamable HTTP and `A
 
 The status file is replaced atomically every two seconds. It contains `running`, `ready`, `idle`, `inUse`, `activeThreads`, `pid`, `processStartId`, `updatedAt`, the web and MCP URLs, and release metadata. A clean stop writes `running: false` and `pid: null`. Treat the server as stopped if the PID is dead or the process start identifier no longer matches, and as unhealthy if the heartbeat is older than ten seconds. The same status is available from the authenticated `GET /health` endpoint on the harness port.
 
-For an update or rollback, OS Dev Box should wait until `idle` is true, run `t3 devspace stop`, select the image or binary recorded by Admin Releases, and start it with `--expect-version <version>`. The release manifest contains `appId: "g3-code"`, `releaseAppId: "t3code"`, and a version of the form `<upstream>-devspace.<N>`. Set `DEVSPACE_RELEASE_CHANNEL` (`stable`, `beta`, or `canary`), `DEVSPACE_UPSTREAM_COMMIT`, and `DEVSPACE_PREVIOUS_VERSION` to fill in deployment metadata. Back up the data directory before updating, because an older release may not read a database migrated by a newer one.
+For an update or rollback, OS Dev Box should wait until `idle` is true, run `t3 devspace stop`, select the image or binary recorded by Admin Releases, and start it with `--expect-version <version>`. The release manifest contains `appId: "g3-code"`, `displayName`, `brandSlug`, `releaseAppId: "t3code"`, and a version of the form `<upstream>-devspace.<N>`. Set `DEVSPACE_RELEASE_CHANNEL` (`stable`, `beta`, or `canary`), `DEVSPACE_UPSTREAM_COMMIT`, and `DEVSPACE_PREVIOUS_VERSION` to fill in deployment metadata. Back up the data directory before updating, because an older release may not read a database migrated by a newer one.
 
 ## Upstream files touched
 
-DevSpace code lives in `apps/server/src/devspace/` and `apps/web/src/devspace/`. Keep these hooks small when merging upstream:
+DevSpace code lives in `apps/server/src/devspace/` and `apps/web/src/devspace/`, with the shared brand name in `packages/shared/src/devspaceBrand.ts`. Keep these hooks small when merging upstream:
 
 - `apps/server/src/binMain.ts`: `t3 devspace` command.
 - `apps/server/src/cli/config.ts`, `apps/server/src/os-jank.ts`: data directory.
@@ -75,9 +101,16 @@ DevSpace code lives in `apps/server/src/devspace/` and `apps/web/src/devspace/`.
 - `apps/server/src/server.ts`: start and stop the harness and status file.
 - `apps/web/src/components/settings/ProviderSettingsPanel.tsx`, `apps/mobile/src/features/settings/SettingsProviderRouteScreen.tsx`: read-only subscription view.
 
+- `apps/server/src/http.ts`: send the configured brand, page title, manifest, and icons to the web UI.
+- `apps/server/vite.config.ts`, `apps/web/vite.config.ts`, `apps/desktop/vite.config.ts`: apply runtime branding to application text through `scripts/lib/devspace-brand-plugin.ts`.
+- `apps/web/src/branding.ts`, `apps/web/src/branding.logic.ts`, `apps/web/src/components/sidebar/SidebarChrome.tsx`, `apps/web/src/components/T3Wordmark.tsx`, `apps/web/src/components/T3AppIcon.tsx`, `apps/web/src/components/wrapped/`: titles, sidebar, and logos.
+- `apps/desktop/src/app/DesktopEnvironment.ts`, `packages/contracts/src/ipc.ts`: desktop branding.
+- `apps/server/src/rawAsset.ts`, `apps/server/src/provider/CodexAuthCallbackPage.ts`: server-rendered pages.
+- `packages/shared/package.json`: export the central brand configuration.
+
 ## Tests
 
 ```sh
 cd apps/server
-vp test run src/devspace/devspace.test.ts
+vp test run src/devspace
 ```

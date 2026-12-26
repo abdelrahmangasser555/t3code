@@ -7,6 +7,7 @@ import { atomicWrite, atomicWriteJson, type DevspaceConfig, isRecord } from "./c
 import { createHarness, HARNESS_TOOLS, HarnessError } from "./harness.ts";
 import { createNativeMcp, type NativeSession } from "./nativeMcp.ts";
 import { processStartId, readStatus, releaseMetadata, statusIsLive } from "./release.ts";
+import { DEVSPACE_CODE_APP_ID, devspaceAppName } from "@t3tools/shared/devspaceBrand";
 
 const MAX_BODY = 1024 * 1024;
 const PROTOCOLS = ["2025-03-26", "2025-06-18", "2025-11-25"];
@@ -77,9 +78,12 @@ export async function startDevspaceRuntime(options: {
       if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
       const owner = Number(NodeFS.readFileSync(lockPath, "utf8"));
       if (statusIsLive({ running: true, pid: owner })) {
-        throw new Error("Another G3 Code instance is already using this DevSpace status file.", {
-          cause: error,
-        });
+        throw new Error(
+          "Another " + devspaceAppName() + " instance is already using this DevSpace status file.",
+          {
+            cause: error,
+          },
+        );
       }
       NodeFS.rmSync(lockPath, { force: true });
       NodeFS.writeFileSync(lockPath, String(process.pid), { flag: "wx", mode: 0o600 });
@@ -90,7 +94,9 @@ export async function startDevspaceRuntime(options: {
   const previous = readStatus(config.statusFile);
   if (statusIsLive(previous)) {
     NodeFS.rmSync(lockPath, { force: true });
-    throw new Error("Another G3 Code instance is already using this DevSpace status file.");
+    throw new Error(
+      "Another " + devspaceAppName() + " instance is already using this DevSpace status file.",
+    );
   }
 
   const native = createNativeMcp({
@@ -118,7 +124,9 @@ export async function startDevspaceRuntime(options: {
 
   const status = () => ({
     schemaVersion: 1,
-    appId: "g3-code",
+    appId: DEVSPACE_CODE_APP_ID,
+    displayName: release.displayName,
+    brandSlug: release.brandSlug,
     ready: !stopped,
     running: !stopped,
     idle: !stopped && activityKnown && activeThreads === 0 && inFlight === 0,
@@ -188,7 +196,7 @@ export async function startDevspaceRuntime(options: {
         return;
       }
       if (stopped) {
-        reply(response, 503, { error: "G3 Code is stopping." });
+        reply(response, 503, { error: devspaceAppName() + " is stopping." });
         return;
       }
       let message: unknown;
@@ -231,7 +239,11 @@ export async function startDevspaceRuntime(options: {
                 ? requested
                 : "2025-06-18",
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: "devspace-g3code", version: release.version },
+            serverInfo: {
+              name: "devspace-g3code",
+              title: release.displayName,
+              version: release.version,
+            },
           });
           return;
         }
@@ -261,7 +273,9 @@ export async function startDevspaceRuntime(options: {
             });
           } catch (error) {
             const message =
-              error instanceof Error ? error.message : "The G3 Code tool call failed.";
+              error instanceof Error
+                ? error.message
+                : "The " + devspaceAppName() + " tool call failed.";
             success({
               isError: true,
               content: [{ type: "text", text: redact(message, [token, config.token]) }],

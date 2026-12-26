@@ -2,6 +2,7 @@ import * as NodeFS from "node:fs";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { isRecord } from "./config.ts";
+import { DEVSPACE_CODE_APP_ID, resolveDevspaceBrand } from "@t3tools/shared/devspaceBrand";
 
 export const DEVSPACE_REVISION = 1;
 
@@ -12,9 +13,12 @@ export function releaseMetadata(env: NodeJS.ProcessEnv = process.env) {
   }
   const upstreamVersion = packageJson.version;
   const version = upstreamVersion + "-devspace." + DEVSPACE_REVISION;
+  const brand = resolveDevspaceBrand(env, true)!;
   return {
     schemaVersion: 1,
-    appId: "g3-code",
+    appId: DEVSPACE_CODE_APP_ID,
+    displayName: brand.name,
+    brandSlug: brand.slug,
     releaseAppId: "t3code",
     version,
     tag: "v" + version,

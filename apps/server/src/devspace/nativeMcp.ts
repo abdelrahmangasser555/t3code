@@ -1,5 +1,6 @@
 import { isRecord } from "./config.ts";
 import { HarnessError, type NativeCall } from "./harness.ts";
+import { devspaceAppName } from "@t3tools/shared/devspaceBrand";
 
 export interface NativeSession {
   readonly token: string;
@@ -67,22 +68,25 @@ export function createNativeMcp(options: {
     current.transportId = response.headers.get("mcp-session-id") ?? current.transportId;
     if (response.status === 401) {
       await response.body?.cancel();
-      throw new Unauthorized("G3 Code rejected the internal MCP session.");
+      throw new Unauthorized(devspaceAppName() + " rejected the internal MCP session.");
     }
     if (!response.ok) {
       await response.body?.cancel();
       if (response.status === 404 && connection === connecting) connection = undefined;
-      throw new HarnessError("G3 Code MCP endpoint responded with HTTP " + response.status + ".");
+      throw new HarnessError(
+        devspaceAppName() + " MCP endpoint responded with HTTP " + response.status + ".",
+      );
     }
     const text = await response.text();
     if (notification) return undefined;
     const payload = parseMcpResponse(text, response.headers.get("content-type") ?? "", id);
-    if (!isRecord(payload)) throw new HarnessError("G3 Code returned an invalid MCP response.");
+    if (!isRecord(payload))
+      throw new HarnessError(devspaceAppName() + " returned an invalid MCP response.");
     if (isRecord(payload.error)) {
       throw new HarnessError(
         typeof payload.error.message === "string"
           ? payload.error.message
-          : "G3 Code rejected the MCP request.",
+          : devspaceAppName() + " rejected the MCP request.",
       );
     }
     return payload.result;
@@ -111,7 +115,7 @@ export function createNativeMcp(options: {
   };
 
   const connect = async (): Promise<Connection> => {
-    if (stopped) throw new HarnessError("G3 Code is stopping.");
+    if (stopped) throw new HarnessError(devspaceAppName() + " is stopping.");
     if (connection) {
       const existing = connection;
       const current = await existing;
@@ -183,7 +187,8 @@ export function createNativeMcp(options: {
         await end(current);
       }
     }
-    if (!isRecord(result)) throw new HarnessError("G3 Code returned an invalid tool result.");
+    if (!isRecord(result))
+      throw new HarnessError(devspaceAppName() + " returned an invalid tool result.");
     const text = Array.isArray(result.content)
       ? result.content
           .filter((part): part is Record<string, unknown> => isRecord(part))
@@ -192,7 +197,7 @@ export function createNativeMcp(options: {
           .join("\n")
       : "";
     if (result.isError === true) {
-      let message = text || "The G3 Code tool call failed.";
+      let message = text || "The " + devspaceAppName() + " tool call failed.";
       try {
         const parsed: unknown = JSON.parse(text);
         if (isRecord(parsed) && typeof parsed.message === "string") message = parsed.message;
@@ -205,7 +210,7 @@ export function createNativeMcp(options: {
     try {
       return JSON.parse(text) as unknown;
     } catch {
-      throw new HarnessError("G3 Code returned an unexpected tool result.");
+      throw new HarnessError(devspaceAppName() + " returned an unexpected tool result.");
     }
   };
 

@@ -1,6 +1,7 @@
 import { T, useGT } from "gt-react";
 
 import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
+import { getDevspaceBrand } from "@t3tools/shared/devspaceBrand";
 
 export function devspaceSubscription(
   policy: ManagedPolicySummary | undefined,
@@ -20,8 +21,10 @@ export function devspaceSubscription(
 
 export function ManagedSubscription({ state }: { readonly state: "managed" | "disabled" }) {
   const gt = useGT();
+  const brand = getDevspaceBrand();
   return (
     <section className="rounded-xl border border-border p-4" aria-label={gt`DevSpace subscription`}>
+      {brand !== null && <p className="mb-1 text-xs text-muted-foreground">{brand.name}</p>}
       <h3 className="text-sm font-medium">
         {state === "managed" ? <T>DevSpace default subscription</T> : <T>Disabled by DevSpace</T>}
       </h3>

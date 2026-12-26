@@ -1,4 +1,5 @@
 import type { DesktopAppBranding } from "@t3tools/contracts/ipc";
+import { getDevspaceBrand } from "@t3tools/shared/devspaceBrand";
 import {
   formatAppDisplayName,
   resolveHostedAppChannelLabel,
@@ -19,7 +20,9 @@ const hostedAppChannel = import.meta.env.VITE_HOSTED_APP_CHANNEL?.trim().toLower
 export const HOSTED_APP_CHANNEL =
   hostedAppChannel === "latest" || hostedAppChannel === "nightly" ? hostedAppChannel : null;
 export const HOSTED_APP_CHANNEL_LABEL = resolveHostedAppChannelLabel(HOSTED_APP_CHANNEL);
-export const APP_BASE_NAME = injectedDesktopAppBranding?.baseName ?? "T3 Code";
+const devspaceBrand = getDevspaceBrand();
+export const APP_BASE_NAME =
+  devspaceBrand?.name ?? injectedDesktopAppBranding?.baseName ?? "T3 Code";
 export const APP_STAGE_LABEL =
   injectedDesktopAppBranding?.stageLabel ??
   resolveWebAppStageLabel({
@@ -27,6 +30,7 @@ export const APP_STAGE_LABEL =
     development: import.meta.env.DEV,
   });
 export const APP_DISPLAY_NAME =
+  devspaceBrand?.name ??
   injectedDesktopAppBranding?.displayName ??
   formatAppDisplayName({ baseName: APP_BASE_NAME, stageLabel: APP_STAGE_LABEL });
 export const APP_VERSION = import.meta.env.APP_VERSION || "0.0.0";

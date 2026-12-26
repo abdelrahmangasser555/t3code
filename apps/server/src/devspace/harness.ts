@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 
 import { CLAUDE_INSTANCE, CODEX_INSTANCE, type DevspaceConfig, isRecord } from "./config.ts";
+import { devspaceAppName } from "@t3tools/shared/devspaceBrand";
 
 const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
 
@@ -18,7 +19,8 @@ const str = { type: "string", minLength: 1 };
 export const HARNESS_TOOLS = [
   {
     name: "list_threads",
-    description: "List G3 Code threads, optionally for one project id or workspace path.",
+    description:
+      "List " + devspaceAppName() + " threads, optionally for one project id or workspace path.",
     inputSchema: {
       type: "object",
       properties: {
@@ -33,7 +35,9 @@ export const HARNESS_TOOLS = [
   {
     name: "create_thread",
     description:
-      "Create a G3 Code thread and optionally send its first prompt. Git projects use a separate worktree by default. Call this tool multiple times to start parallel threads.",
+      "Create a " +
+      devspaceAppName() +
+      " thread and optionally send its first prompt. Git projects use a separate worktree by default. Call this tool multiple times to start parallel threads.",
     inputSchema: {
       type: "object",
       properties: {
@@ -64,7 +68,7 @@ export const HARNESS_TOOLS = [
   },
   {
     name: "send_prompt",
-    description: "Send a follow-up prompt to an existing G3 Code thread.",
+    description: "Send a follow-up prompt to an existing " + devspaceAppName() + " thread.",
     inputSchema: {
       type: "object",
       properties: {
@@ -79,7 +83,7 @@ export const HARNESS_TOOLS = [
   },
   {
     name: "get_thread_status",
-    description: "Get a G3 Code thread's status, worktree, branch, and messages.",
+    description: "Get a " + devspaceAppName() + " thread's status, worktree, branch, and messages.",
     inputSchema: {
       type: "object",
       properties: {
@@ -150,7 +154,9 @@ export function resolveWorkspacePath(
       throw new HarnessError("The project must be inside the DevSpace workspaces folder.");
     }
     if (data !== undefined && isInside(data, resolved)) {
-      throw new HarnessError("The G3 Code data folder cannot be used as a project.");
+      throw new HarnessError(
+        "The " + devspaceAppName() + " data folder cannot be used as a project.",
+      );
     }
   }
   if (!NodeFS.statSync(resolved).isDirectory()) {
@@ -242,7 +248,7 @@ export function createHarness(options: {
     while (cursor !== null) {
       const page = await call("t3_project_list", { cursor, limit: 100 });
       if (!isRecord(page) || !Array.isArray(page.projects)) {
-        throw new HarnessError("G3 Code returned an unexpected project list.");
+        throw new HarnessError(devspaceAppName() + " returned an unexpected project list.");
       }
       for (const item of page.projects) {
         const project = asProject(item);
@@ -283,7 +289,7 @@ export function createHarness(options: {
           workspaceRoot: path,
         }),
       );
-      if (!created) throw new HarnessError("G3 Code returned an unexpected project.");
+      if (!created) throw new HarnessError(devspaceAppName() + " returned an unexpected project.");
       return created;
     };
     const result = registration.then(run, run);
@@ -300,7 +306,7 @@ export function createHarness(options: {
       ...(afterPosition === undefined ? {} : { afterPosition }),
     });
     if (!isRecord(result) || !isRecord(result.thread)) {
-      throw new HarnessError("G3 Code returned an unexpected thread.");
+      throw new HarnessError(devspaceAppName() + " returned an unexpected thread.");
     }
     const projectId = result.thread.projectId;
     const project = (await projects()).find((item) => item.id === projectId);
@@ -323,7 +329,7 @@ export function createHarness(options: {
     }
     const page = await call("t3_thread_list", { ...filter, limit, cursor });
     if (!isRecord(page) || !Array.isArray(page.threads)) {
-      throw new HarnessError("G3 Code returned an unexpected thread list.");
+      throw new HarnessError(devspaceAppName() + " returned an unexpected thread list.");
     }
     const permitted = new Set(all.filter(allowed).map((project) => project.id));
     const threads = page.threads.filter(
@@ -478,7 +484,7 @@ export function createHarness(options: {
         ...(clientRequestId === undefined ? {} : { clientRequestId }),
       });
       if (!isRecord(launched)) {
-        throw new HarnessError("G3 Code returned an unexpected launch result.");
+        throw new HarnessError(devspaceAppName() + " returned an unexpected launch result.");
       }
       return {
         ...launched,
@@ -500,7 +506,7 @@ export function createHarness(options: {
       if (!Object.hasOwn(properties, key)) throw new HarnessError("Unknown argument: " + key);
     }
     if (config.mcpAccess === "read-only" && (name === "create_thread" || name === "send_prompt")) {
-      throw new HarnessError("This G3 Code harness is read-only.");
+      throw new HarnessError("This " + devspaceAppName() + " harness is read-only.");
     }
     switch (name) {
       case "list_threads":

@@ -4,13 +4,16 @@ import * as NodeUtil from "node:util";
 
 import { atomicWriteJson, readDevspaceConfig } from "./config.ts";
 import { readStatus, releaseMetadata, statusIsLive } from "./release.ts";
+import { DEVSPACE_CODE_APP_ID, resolveDevspaceBrand } from "@t3tools/shared/devspaceBrand";
+
+const cliAppName = () => resolveDevspaceBrand(process.env, true)!.name;
 
 const HELP = [
-  "Usage: t3 devspace <start|status|stop|manifest> [options]",
+  "Usage: t3 devspace <start|status|stop|manifest> [options]  (" + cliAppName() + ")",
   "",
   "  --subscription pooled|personal   Subscription mode",
   "  --workspaces <dir>               Shared workspaces folder",
-  "  --base-dir <dir>                 G3 Code data folder",
+  "  --base-dir <dir>                 " + cliAppName() + " data folder",
   "  --status-file <file>             Status and health file",
   "  --host <host>                    Web server host (default 127.0.0.1)",
   "  --port <port>                    Web server port (default 3773)",
@@ -19,6 +22,8 @@ const HELP = [
   "  --expect-version <version>       Refuse to start unless this version is installed",
   "  --output <file>                  Write the release manifest to a file",
   "  --timeout <seconds>              Stop timeout (default 15)",
+  "",
+  "Set DEVSPACE_CODE_APP_NAME to change the application name.",
 ].join(String.fromCharCode(10));
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -98,7 +103,8 @@ export async function runDevspaceCli(): Promise<boolean> {
     if (!live) {
       print({
         ...current,
-        appId: "g3-code",
+        appId: DEVSPACE_CODE_APP_ID,
+        displayName: cliAppName(),
         ready: false,
         running: false,
         idle: false,
@@ -152,10 +158,16 @@ export async function runDevspaceCli(): Promise<boolean> {
         const killDeadline = Date.now() + 3_000;
         while (statusIsLive(current) && Date.now() < killDeadline) await sleep(100);
       }
-      if (statusIsLive(current)) throw new Error("G3 Code did not stop.");
+      if (statusIsLive(current)) throw new Error(cliAppName() + " did not stop.");
     }
     markStopped();
-    print({ appId: "g3-code", running: false, ready: false, pid: null });
+    print({
+      appId: DEVSPACE_CODE_APP_ID,
+      displayName: cliAppName(),
+      running: false,
+      ready: false,
+      pid: null,
+    });
     return true;
   }
 
@@ -164,14 +176,16 @@ export async function runDevspaceCli(): Promise<boolean> {
     values["expect-version"].replace(/^v/, "") !== release.version
   ) {
     throw new Error(
-      "Installed G3 Code version is " +
+      "Installed " +
+        cliAppName() +
+        " version is " +
         release.version +
         ", expected " +
         values["expect-version"] +
         ".",
     );
   }
-  if (live) throw new Error("G3 Code is already running for this DevSpace status file.");
+  if (live) throw new Error(cliAppName() + " is already running for this DevSpace status file.");
   NodeFS.mkdirSync(config.workspacesDir, { recursive: true });
   NodeFS.mkdirSync(config.baseDir, { recursive: true, mode: 0o700 });
   const host = values.host ?? (process.env.DEVSPACE_HOST?.trim() || "127.0.0.1");

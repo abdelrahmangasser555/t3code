@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import { devspaceEnabled, readDevspaceConfig, rememberDevspaceBaseDir } from "./config.ts";
 import { startDevspaceRuntime } from "./runtime.ts";
+import { devspaceAppName } from "@t3tools/shared/devspaceBrand";
 
 class DevspaceStartupError extends Schema.TaggedError<DevspaceStartupError>()(
   "DevspaceStartupError",
@@ -32,7 +33,7 @@ export const startDevspaceServer = Effect.fn("Devspace.start")(function* (input:
           issue: async () => {
             const issued = await runPromise(
               auth.issueMcpClientSession({
-                label: "DevSpace G3 Code harness",
+                label: "DevSpace " + devspaceAppName() + " harness",
                 access: config.mcpAccess,
                 peerLink: false,
                 client: { deviceType: "bot" },
