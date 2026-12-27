@@ -108,6 +108,14 @@ DevSpace code lives in `apps/server/src/devspace/` and `apps/web/src/devspace/`,
 - `apps/server/src/rawAsset.ts`, `apps/server/src/provider/CodexAuthCallbackPage.ts`: server-rendered pages.
 - `packages/shared/package.json`: export the central brand configuration.
 
+## Syncing and versioning
+
+- [sync skill](../../.cursor/skills/sync/SKILL.md): update this fork from `pingdotgg/t3code`, resolve conflicts while preserving DevSpace changes, and record notable upstream updates.
+- [versioning skill](../../.cursor/skills/versioning/SKILL.md): choose the next version, update release metadata, and publish or roll back a release.
+- [Release notes](RELEASE_NOTES.md): upstream highlights, DevSpace changes, and upgrade and rollback notes.
+
+Both skills are also available through `.agents/skills/sync` and `.agents/skills/versioning`, which link to the same files.
+
 ## Tests
 
 ```sh
