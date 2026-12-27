@@ -17,6 +17,7 @@ import { resolveLinuxDesktopEntryName } from "./DesktopEarlyElectronStartup.ts";
 import { resolveDesktopBaseDir, resolveDesktopStateDir } from "./DesktopStatePaths.ts";
 import { isNightlyDesktopVersion } from "../updates/updateChannels.ts";
 import { CLIENT_SETTINGS_FILE_NAME } from "@t3tools/shared/clientSettingsFile";
+import { getDevspaceBrand } from "@t3tools/shared/devspaceBrand";
 import type { OtlpProtocol } from "@t3tools/shared/observability";
 
 export interface MakeDesktopEnvironmentInput {
@@ -107,6 +108,15 @@ export function resolveDesktopAppBranding(input: {
   readonly appVersion: string;
 }): DesktopAppBranding {
   const stageLabel = resolveDesktopAppStageLabel(input);
+  const devspace = getDevspaceBrand();
+  if (devspace !== null) {
+    return {
+      baseName: devspace.name,
+      stageLabel,
+      displayName: devspace.name,
+      devspace: true,
+    };
+  }
   return {
     baseName: APP_BASE_NAME,
     stageLabel,

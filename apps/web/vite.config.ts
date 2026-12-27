@@ -18,6 +18,8 @@ import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
 import { testWorkerLimit } from "../../packages/shared/src/testing/workerLimit";
 import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
+import { getDevspaceBrand, renderDevspaceHtml } from "@t3tools/shared/devspaceBrand";
+import { devspaceBrandPlugin } from "../../scripts/lib/devspace-brand-plugin";
 import { desktopFrontendPlugin } from "./vite/desktopFrontend";
 import { tailwindPlugins } from "./vite/tailwind";
 import { warmBundledDevPlugin } from "./vite/warmBundledDev";
@@ -396,7 +398,9 @@ function bootstrapTitlePlugin(): Plugin {
         development,
       });
       const title = formatAppDisplayName({ baseName: "T3 Code", stageLabel });
-      return html.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`);
+      const branded = html.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`);
+      const devspace = development ? getDevspaceBrand() : null;
+      return devspace === null ? branded : renderDevspaceHtml(branded, devspace);
     },
   };
 }
@@ -437,6 +441,7 @@ export default defineConfig(({ command, mode }) => {
     assetsInclude: ["**/*.wasm"],
     plugins: [
       bootstrapTitlePlugin(),
+      ...(mode === "test" ? [] : [devspaceBrandPlugin()]),
       devCompressionPlugin(),
       desktopFrontendPlugin(),
       chunkCycleGuardPlugin(),

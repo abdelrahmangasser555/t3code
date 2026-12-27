@@ -1,3 +1,4 @@
+import { getDevspaceBrand } from "@t3tools/shared/devspaceBrand";
 import type { WrappedReport } from "@t3tools/shared/wrappedReport";
 
 import { FAMILIES, familyColor, familyLogo, familyName, shownFamilies } from "./families";
@@ -94,15 +95,20 @@ export function buildShareCard(
   const nameBase = edge + (band - capH) / 2 - 7 + capH;
   const markScale = capH / T3_MARK.h;
   const codeX = edge + 8 + T3_MARK.w * markScale + capH * 0.3;
-  o.push({
-    k: "mark",
-    mark: T3_MARK,
-    x: edge + 8,
-    y: nameBase - capH,
-    scale: markScale,
-    fill: nameInk,
-  });
-  o.push(text(codeX, nameBase, "Code", nameSize, 600, nameInk, { track: NAME_TRACK }));
+  const brand = getDevspaceBrand();
+  if (brand !== null) {
+    o.push(text(edge + 8, nameBase, brand.name, nameSize, 600, nameInk, { track: NAME_TRACK }));
+  } else {
+    o.push({
+      k: "mark",
+      mark: T3_MARK,
+      x: edge + 8,
+      y: nameBase - capH,
+      scale: markScale,
+      fill: nameInk,
+    });
+    o.push(text(codeX, nameBase, "Code", nameSize, 600, nameInk, { track: NAME_TRACK }));
+  }
   o.push(
     text(W - edge - 8, nameBase, copy.wrapped, port ? 40 : 34, 600, nameDim, {
       anchor: "end",

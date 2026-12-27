@@ -1,3 +1,5 @@
+import { getDevspaceBrand } from "@t3tools/shared/devspaceBrand";
+
 const NIGHTLY_SERVER_VERSION_PATTERN = /^[^-+]+-(?:nightly|preview)\.\d{8}\.\d+$/;
 
 export function formatAppDisplayName(input: {
@@ -50,6 +52,7 @@ export function resolveServerBackedAppDisplayName(input: {
     fallbackStageLabel: input.fallbackStageLabel,
   });
 
+  if (getDevspaceBrand() !== null) return input.baseName;
   return stageLabel === input.fallbackStageLabel
     ? input.fallbackDisplayName
     : formatAppDisplayName({ baseName: input.baseName, stageLabel });

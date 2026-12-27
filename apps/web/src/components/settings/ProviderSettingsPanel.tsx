@@ -116,6 +116,7 @@ import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { AddProviderInstanceDialog } from "./AddProviderInstanceDialog";
 import { useManagedPolicy } from "~/state/managedPolicy";
+import { devspaceSubscription, ManagedSubscription } from "~/devspace/ManagedSubscription";
 import { ExpandableText } from "./ExpandableText";
 import { IntervalSecondsField } from "./IntervalSecondsField";
 import { ProviderInstanceDetail } from "./ProviderInstanceDetail";
@@ -673,6 +674,8 @@ export function EnvironmentProviderSettings({
 
   const renderOpenProvider = (row: ProviderInstanceRowModel) => {
     const enablement = enablementOf(row);
+    const devspace = devspaceSubscription(managedPolicy, row.instanceId);
+    if (devspace !== null) return <ManagedSubscription key={row.instanceId} state={devspace} />;
     return (
       <ProviderInstanceEntry
         key={row.instanceId}

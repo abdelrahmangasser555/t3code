@@ -32,6 +32,7 @@ import { useWrapped } from "../../state/wrapped";
 import { useNavigateToMainApp } from "../sidebar/mainAppLocation";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { T3_WORDMARK_PATH, T3_WORDMARK_VIEWBOX } from "../t3WordmarkPath";
+import { getDevspaceBrand } from "@t3tools/shared/devspaceBrand";
 import { Button } from "../ui/button";
 import { ENDING } from "./slides";
 import { cssVars } from "./stage";
@@ -48,6 +49,19 @@ const START_CSS = `
 `;
 
 function Mark({ className }: { readonly className: string }) {
+  const brand = getDevspaceBrand();
+  if (brand !== null) {
+    return (
+      <span
+        className={cn(
+          "block max-w-full truncate text-[clamp(48px,12vw,160px)] font-bold",
+          className,
+        )}
+      >
+        {brand.name}
+      </span>
+    );
+  }
   return (
     <svg
       viewBox={MARK_BOX}

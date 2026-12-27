@@ -149,6 +149,22 @@ export function SettingsProviderRouteScreen({
       </ProviderPage>
     );
   }
+  const devspacePolicy = environment.serverConfig.managedPolicy;
+  if (
+    devspacePolicy?.organization === "DevSpace" &&
+    devspacePolicy.lockedSettings.includes("providerInstances.devspace-claude") &&
+    devspacePolicy.lockedSettings.includes("providerInstances.devspace-codex") &&
+    devspacePolicy.lockedSettings.includes("providerInstances." + instanceId)
+  ) {
+    return (
+      <ProviderPage title={gt`Provider`} guarded={guarded}>
+        <Notice
+          title={gt`DevSpace subscription`}
+          description={gt`This provider is managed by DevSpace. Its credentials and connection settings cannot be viewed or changed here.`}
+        />
+      </ProviderPage>
+    );
+  }
   return (
     <ProviderDetail
       key={`${environmentId}:${instanceId}`}

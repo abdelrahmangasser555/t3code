@@ -222,6 +222,8 @@ import {
   decodeRuntimeConfig,
   RELAY_URL_SECRET,
 } from "./cloud/config.ts";
+import { devspaceEnabled } from "./devspace/config.ts";
+import { startDevspaceServer } from "./devspace/serverLayer.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as EnvironmentAuthPolicy from "./auth/EnvironmentAuthPolicy.ts";
 import * as CloudHttp from "./cloud/http.ts";
@@ -1223,6 +1225,13 @@ export const layerApplication = Layer.unwrap(
           ),
         );
         yield* publish(state);
+        if (devspaceEnabled()) {
+          yield* startDevspaceServer({
+            host: loopbackUrlHostForAddress(address),
+            port: address.port,
+            baseDir: config.baseDir,
+          });
+        }
 
         // The CLI can read this machine's public address without creating a client session.
         const reachability = yield* ConnectReachability.ConnectReachability;

@@ -28,6 +28,8 @@ import {
 } from "@t3tools/shared/managedPolicyFile";
 
 import { telemetryChannel } from "../config.ts";
+import { readDevspaceConfig } from "../devspace/config.ts";
+import { devspacePolicyDocument, enforceDevspaceLocks } from "../devspace/policy.ts";
 import * as ManagedLimits from "./managedLimits.ts";
 import * as ManagedProviders from "./managedProviders.ts";
 import * as ManagedSettings from "./managedSettings.ts";
@@ -239,6 +241,26 @@ const make = Effect.gen(function* () {
         ),
       ),
   });
+  const devspace = yield* Effect.try({
+    try: () => {
+      const config = readDevspaceConfig();
+      return config === null
+        ? null
+        : { config, document: devspacePolicyDocument(config, policy.document) };
+    },
+    catch: (cause) =>
+      new ManagedPolicyFileError({
+        path: "devspace",
+        reason: cause instanceof Error ? cause.message : "invalid DevSpace configuration",
+      }),
+  });
+  if (devspace !== null) {
+    const effective = yield* fromDocument("devspace", devspace.document);
+    return ManagedPolicy.of({
+      ...effective,
+      settings: enforceDevspaceLocks(effective.settings, devspace.config),
+    });
+  }
   const path = policy.path;
   if (policy.summary !== undefined) {
     yield* Effect.logInfo("Managed policy applies.", {

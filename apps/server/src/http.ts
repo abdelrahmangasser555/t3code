@@ -60,6 +60,12 @@ import * as OtlpTracer from "effect/observability/OtlpTracer";
 import * as OtlpSerialization from "effect/observability/OtlpSerialization";
 
 import * as ServerConfig from "./config.ts";
+import {
+  DEVSPACE_BRAND_ICON_PATH,
+  isDevspaceBrandAsset,
+  renderDevspaceAsset,
+} from "./devspace/brand.ts";
+import { getDevspaceBrand } from "@t3tools/shared/devspaceBrand";
 import { ASSET_ROUTE_PREFIX, readMcpAppHtml, resolveAsset } from "./assets/AssetAccess.ts";
 import { sourceControlMediaResponse } from "./assets/sourceControlMediaResponse.ts";
 import { statMediaFile, streamMediaFile, type OpenMediaFile } from "./assets/MediaFile.ts";
@@ -1145,6 +1151,14 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
       }
     }
 
+    if (staticRelativePath === DEVSPACE_BRAND_ICON_PATH && getDevspaceBrand() !== null) {
+      const icon = renderDevspaceAsset(DEVSPACE_BRAND_ICON_PATH, new Uint8Array(), false);
+      return HttpServerResponse.uint8Array(
+        request.method === "HEAD" ? new Uint8Array() : icon.bytes,
+        { headers: { "Cache-Control": "no-cache" }, contentType: "image/svg+xml" },
+      );
+    }
+
     let opened = yield* openStaticFile(filePath);
     if (!opened) {
       filePath = path.resolve(staticRoot, "index.html");
@@ -1162,6 +1176,22 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
 
     // A hash-like name is not enough: custom static files can use the same naming pattern.
     const relativePath = path.relative(staticRoot, filePath).replaceAll("\\", "/");
+    if (isDevspaceBrandAsset(relativePath, isHtml)) {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const source = yield* fileSystem.readFile(filePath);
+      const branded = renderDevspaceAsset(relativePath, source, isHtml);
+      return HttpServerResponse.uint8Array(
+        request.method === "HEAD" ? new Uint8Array() : branded.bytes,
+        {
+          headers: {
+            "Cache-Control": "no-cache",
+            ...(isHtml ? SPA_FRAME_HEADERS : {}),
+          },
+          contentType: branded.contentType ?? mimeType,
+        },
+      );
+    }
+
     const immutable =
       !isHtml &&
       /^assets\/.+-[\w-]{8}\.[^/]+$/.test(relativePath) &&

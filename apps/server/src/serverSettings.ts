@@ -64,6 +64,7 @@ import {
 } from "@t3tools/shared/serverSettings";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
+import { hideDevspaceSettings } from "./devspace/policy.ts";
 import { secretProviderDefinitions } from "./secrets/secretProviderDefinitions.ts";
 import { watchDirectoryReplacements } from "./watchDirectoryReplacements.ts";
 import {
@@ -183,6 +184,13 @@ export interface SettingsClient {
 }
 
 export function redactServerSettingsForClient(
+  settings: ServerSettings,
+  client: SettingsClient,
+): ServerSettings {
+  return hideDevspaceSettings(redactUpstreamServerSettingsForClient(settings, client));
+}
+
+function redactUpstreamServerSettingsForClient(
   settings: ServerSettings,
   client: SettingsClient,
 ): ServerSettings {

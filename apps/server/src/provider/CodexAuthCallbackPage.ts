@@ -1,5 +1,6 @@
 import { providerAuthReturnUrl } from "@t3tools/shared/providerAuthReturnUrl";
 import { rawAsset } from "../rawAsset.ts";
+import { escapeBrandHtml, getDevspaceBrand } from "@t3tools/shared/devspaceBrand";
 
 const template = rawAsset("provider/codexAuthCallback.raw.html");
 
@@ -26,7 +27,7 @@ export function codexAuthCallbackPage(
     : "Return to T3 Code and try signing in again.";
   const values: Record<string, string> = {
     title: escapeHtml(title),
-    description,
+    description: getDevspaceBrand() === null ? description : escapeBrandHtml(description),
     nonce: escapeHtml(nonce),
     status: success ? "success" : "failure",
     icon: success ? "m5 12 4 4L19 6" : "m6 6 12 12M6 18 18 6",

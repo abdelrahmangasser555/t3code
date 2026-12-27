@@ -1,5 +1,6 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
 import * as Function from "effect/Function";
+import { devspaceCodexEnvironment } from "../devspace/policy.ts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -665,10 +666,14 @@ const requestCodexChatGptModels = Effect.fn("requestCodexChatGptModels")(functio
 /** Set originator at spawn; the pre-initialize refresh otherwise overwrites shared cache with plain-CLI models. */
 export const codexAppServerEnvironment = (
   environment: NodeJS.ProcessEnv | undefined,
-): NodeJS.ProcessEnv => ({
-  CODEX_INTERNAL_ORIGINATOR_OVERRIDE: CODEX_CLIENT_NAME,
-  ...environment,
-});
+): NodeJS.ProcessEnv =>
+  devspaceCodexEnvironment(
+    { homePath: "" },
+    {
+      CODEX_INTERNAL_ORIGINATOR_OVERRIDE: CODEX_CLIENT_NAME,
+      ...environment,
+    },
+  );
 
 export function buildCodexInitializeParams(): CodexSchema.InitializeParams {
   return {
@@ -691,10 +696,13 @@ const codexProcessEnvironment = Effect.fn("codexProcessEnvironment")(function* (
   const resolvedHomePath = input.homePath
     ? expandHomePath(input.homePath, yield* HostProcess.HomeDirectory)
     : undefined;
-  return {
-    ...codexAppServerEnvironment(input.environment),
-    ...(resolvedHomePath ? { CODEX_HOME: resolvedHomePath } : {}),
-  };
+  return devspaceCodexEnvironment(
+    { homePath: resolvedHomePath ?? "" },
+    {
+      ...codexAppServerEnvironment(input.environment),
+      ...(resolvedHomePath ? { CODEX_HOME: resolvedHomePath } : {}),
+    },
+  );
 });
 
 export const withCodexAppServerClient = Effect.fn("withCodexAppServerClient")(function* (input: {
