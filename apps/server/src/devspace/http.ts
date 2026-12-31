@@ -15,7 +15,7 @@ import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerConfig from "../config.ts";
 import { requestUrl } from "../requestUrl.ts";
 import { BOOTSTRAP_COOKIE_SAMESITE, consumeBootstrapCode, safeBootstrapNext } from "./bootstrap.ts";
-import { launcherResponseHeaders } from "./csp.ts";
+import { frameAncestors, launcherResponseHeaders } from "./csp.ts";
 import { devspaceEnabled, isRecord, readDevspaceConfig } from "./config.ts";
 import {
   consumeHandoffTicket,
@@ -102,22 +102,41 @@ const attachSessionCookie = Effect.fn("devspace.attachSessionCookie")(function* 
   }
 });
 
+const parseOptionalJson = (raw: string | null): unknown => {
+  if (!raw) return undefined;
+  const parsed = Result.try(() => globalThis.JSON.parse(raw) as unknown);
+  return Result.isSuccess(parsed) ? parsed.success : undefined;
+};
+
 const readBootstrapBody = Effect.fn("devspace.bootstrap.body")(function* (
   request: HttpServerRequest.HttpServerRequest,
 ) {
+  const bearer = ticketFromAuthorization(request.headers.authorization);
   const contentType = request.headers["content-type"] ?? "";
   if (contentType.includes("application/x-www-form-urlencoded")) {
     const text = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
     const params = new URLSearchParams(text);
+    const code = (params.get("code") ?? params.get("ticket") ?? "").trim() || bearer;
+    const open = parseOptionalJson(params.get("open"));
     return {
-      code: params.get("code")?.trim() || undefined,
+      code: code || undefined,
       next: safeBootstrapNext(params.get("next")),
+      open,
     };
   }
   const payload = yield* request.json.pipe(Effect.orElseSucceed(() => undefined));
-  if (!isRecord(payload)) return { code: undefined, next: "/" };
-  const code = typeof payload.code === "string" ? payload.code.trim() : "";
-  return { code: code || undefined, next: safeBootstrapNext(payload.next) };
+  if (!isRecord(payload)) return { code: bearer || undefined, next: "/", open: undefined };
+  const rawCode =
+    typeof payload.code === "string" && payload.code.trim()
+      ? payload.code.trim()
+      : typeof payload.ticket === "string" && payload.ticket.trim()
+        ? payload.ticket.trim()
+        : (bearer ?? "");
+  return {
+    code: rawCode || undefined,
+    next: safeBootstrapNext(payload.next),
+    open: payload.open,
+  };
 });
 
 const bootstrapGetHandler = Effect.succeed(
@@ -141,11 +160,21 @@ const bootstrapPostHandler = Effect.gen(function* () {
   const next = body.next;
   const origin = requestOrigin(request);
 
-  const minted = consumeBootstrapCode(code, origin === undefined ? {} : { origin });
+  const allowedOrigins = frameAncestors();
+  const originInAncestors =
+    origin !== undefined && allowedOrigins.some((entry) => entry.replace(/\/+$/, "") === origin);
+  const minted = consumeBootstrapCode(
+    code,
+    origin === undefined || originInAncestors ? {} : { origin },
+  );
   if (minted.ok) {
+    if (body.open !== undefined) {
+      const config = readDevspaceConfig();
+      if (config) Result.try(() => acceptOpen(config, body.open));
+    }
     yield* attachSessionCookie(request, minted.token, DateTime.makeUnsafe(minted.sessionExpiresAt));
     return HttpServerResponse.redirect(next, {
-      status: 302,
+      status: 303,
       headers: launcherResponseHeaders(),
     });
   }
@@ -165,14 +194,12 @@ const bootstrapPostHandler = Effect.gen(function* () {
       });
     }
     const boundOrigin = consumed.identity.origin.replace(/\/+$/, "");
-    if (origin && boundOrigin && origin !== boundOrigin) {
-      const serverOrigin = Option.isSome(url) ? url.value.origin : undefined;
-      if (origin !== serverOrigin) {
-        return json(403, {
-          error: "Bootstrap code is bound to another origin.",
-          code: "bootstrap_origin",
-        });
-      }
+    const serverOrigin = Option.isSome(url) ? url.value.origin : undefined;
+    if (origin && origin !== boundOrigin && origin !== serverOrigin && !originInAncestors) {
+      return json(403, {
+        error: "Bootstrap code is bound to another origin.",
+        code: "bootstrap_origin",
+      });
     }
     const auth = yield* Effect.serviceOption(EnvironmentAuth.EnvironmentAuth);
     if (Option.isNone(auth)) {
@@ -192,9 +219,13 @@ const bootstrapPostHandler = Effect.gen(function* () {
       identity: consumed.identity,
       ticketHash: hashTicket(code),
     });
+    if (body.open !== undefined) {
+      const config = readDevspaceConfig();
+      if (config) Result.try(() => acceptOpen(config, body.open));
+    }
     yield* attachSessionCookie(request, issued.token, issued.expiresAt);
     return HttpServerResponse.redirect(next, {
-      status: 302,
+      status: 303,
       headers: launcherResponseHeaders(),
     });
   }

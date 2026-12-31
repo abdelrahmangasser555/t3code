@@ -56,7 +56,7 @@ The process does not open a pairing URL (that would put a token in the query str
 2. Probe `GET {origin}/health` until `200` with `{ ok, ready, appId: "g3-code" }`.
 3. Read the bootstrap code from the 0600 file (never log it, never put it in a URL).
 4. Open a **top-level** window at the G3 origin and `POST /devspace/bootstrap` with JSON `{ "code": "…" }` or a form body `code=…` (Origin-bound, single-use, ≤60 s).
-5. The response is `302 Location: /` plus `Set-Cookie: …; HttpOnly; SameSite=Strict`. Follow the redirect into the app.
+5. The response is `303 Location: /` plus `Set-Cookie: …; HttpOnly; SameSite=Lax`. Follow the redirect into the app.
 6. Deep-link with `POST /open` `{ kind: "folder"|"file"|"project", path }` under `/workspaces`.
 
 `GET /devspace/bootstrap` is `405`. Query parameters `token`, `ticket`, and `code` are rejected on every route.

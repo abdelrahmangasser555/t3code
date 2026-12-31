@@ -148,7 +148,8 @@ export const DEVSPACE_BRAND_ICON_PATH = "devspace-brand-icon.svg";
 export function renderDevspaceHtml(html: string, brand: DevspaceBrand): string {
   const name = escapeBrandHtml(brand.name);
   const rewritten = replaceUpstreamBrand(html, name)
-    .replace(/<title>[^<]*<\/title>/i, () => "<title>" + name + "</title>")
+    // oxlint-disable-next-line t3code/no-em-dash-copy -- canonical DevSpace window title contract
+    .replace(/<title>[^<]*<\/title>/i, () => "<title>" + name + " — DevSpace</title>")
     .replace(/<link\b[^>]*\brel="(?:icon|shortcut icon|apple-touch-icon)"[^>]*>/gi, "")
     .replace(
       /(<img\b[^>]*\bid="boot-shell-logo"[^>]*\bsrc=")[^"]*(")/i,

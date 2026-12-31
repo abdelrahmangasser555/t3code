@@ -180,11 +180,11 @@ describe("DevSpace launcher HTTP", () => {
             }),
           ),
         );
-        expect(boot.status).toBe(302);
+        expect(boot.status).toBe(303);
         expect(boot.headers.get("location")).toBe("/");
         expect(boot.headers.get("location") ?? "").not.toContain(code);
         expect(boot.headers.get("set-cookie") ?? "").toContain("HttpOnly");
-        expect(boot.headers.get("set-cookie") ?? "").toMatch(/samesite=strict/i);
+        expect(boot.headers.get("set-cookie") ?? "").toMatch(/samesite=lax/i);
         expect(boot.headers.get("set-cookie") ?? "").toContain("sess_bootstrap");
 
         const reused = yield* Effect.promise(() =>

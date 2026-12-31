@@ -275,8 +275,8 @@ async function main() {
     throw new Error("Bootstrap redirect leaked a token in the URL.");
   }
   const setCookie = bootstrapResponse.headers()["set-cookie"] ?? "";
-  if (!/httponly/i.test(setCookie) || !/samesite=strict/i.test(setCookie)) {
-    throw new Error(`Session cookie missing HttpOnly/SameSite=Strict: ${setCookie}`);
+  if (!/httponly/i.test(setCookie) || !/samesite=lax/i.test(setCookie)) {
+    throw new Error(`Session cookie missing HttpOnly/SameSite=Lax: ${setCookie}`);
   }
 
   await page.goto(ORIGIN + "/", { waitUntil: "networkidle", timeout: 60_000 });
@@ -380,7 +380,7 @@ async function main() {
       ),
     },
     window: "playwright-chromium (native top-level, not iframe)",
-    bootstrap: "POST /devspace/bootstrap cookie SameSite=Strict",
+    bootstrap: "POST /devspace/bootstrap cookie SameSite=Lax",
     elapsedMs: Date.now() - startedAt,
     pid: server.pid,
     screenshots: [

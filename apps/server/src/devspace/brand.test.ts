@@ -49,7 +49,7 @@ describe("DevSpace brand", () => {
     const page = new TextDecoder().decode(
       renderDevspaceAsset("index.html", new TextEncoder().encode(html), true).bytes,
     );
-    expect(page).toContain("<title>G3 Code</title>");
+    expect(page).toContain("<title>G3 Code — DevSpace</title>");
     expect(page).toContain('<meta name="devspace-code-app" content="G3 Code">');
     expect(page).not.toContain("T3 Code");
   });
@@ -71,7 +71,7 @@ describe("DevSpace brand", () => {
     });
 
     const page = renderDevspaceHtml(html, getDevspaceBrand()!);
-    expect(page).toContain("<title>Custom Code</title>");
+    expect(page).toContain("<title>Custom Code — DevSpace</title>");
     expect(page).not.toContain("T3 Code");
 
     const manifest = renderDevspaceAsset(
@@ -120,7 +120,7 @@ describe("DevSpace brand", () => {
 
   it("escapes custom names in HTML and falls back for blank overrides", () => {
     const page = renderDevspaceHtml(html, makeDevspaceBrand('A < B & "C"'));
-    expect(page).toContain("<title>A &lt; B &amp; &quot;C&quot;</title>");
+    expect(page).toContain("<title>A &lt; B &amp; &quot;C&quot; — DevSpace</title>");
     expect(resolveDevspaceBrand({ T3CODE_DEVSPACE: "1", DEVSPACE_CODE_APP_NAME: "  " })).toEqual({
       name: "G3 Code",
       slug: "g3-code",

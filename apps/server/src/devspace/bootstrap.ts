@@ -6,7 +6,7 @@ import type { Env } from "./config.ts";
 import { isHandoffTicket } from "./redact.ts";
 
 export const BOOTSTRAP_TTL_MS = 60_000;
-export const BOOTSTRAP_COOKIE_SAMESITE = "strict" as const;
+export const BOOTSTRAP_COOKIE_SAMESITE = "lax" as const;
 
 type BootstrapRecord = {
   readonly origins: readonly string[];
