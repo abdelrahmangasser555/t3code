@@ -4,7 +4,7 @@ import packageJson from "../../package.json" with { type: "json" };
 import { isRecord } from "./config.ts";
 import { DEVSPACE_CODE_APP_ID, resolveDevspaceBrand } from "@t3tools/shared/devspaceBrand";
 
-export const DEVSPACE_REVISION = 1;
+const DEVSPACE_REVISION = 1;
 
 export function releaseMetadata(env: NodeJS.ProcessEnv = process.env) {
   const channel = env.DEVSPACE_RELEASE_CHANNEL?.trim() || "stable";

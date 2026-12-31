@@ -1,0 +1,28 @@
+{
+  "appId": "g3-code",
+  "origin": "http://127.0.0.1:3773",
+  "coldStartMs": 4842,
+  "idleRssKb": 606068,
+  "idleRssMb": 591.9,
+  "health": {
+    "ok": true,
+    "ready": true,
+    "appId": "g3-code",
+    "readyAt": 1798734681326
+  },
+  "providersInstalled": {
+    "claude": false,
+    "codex": false,
+    "grok": false
+  },
+  "window": "playwright-chromium (native top-level, not iframe)",
+  "bootstrap": "POST /devspace/bootstrap cookie SameSite=Strict",
+  "elapsedMs": 11605,
+  "pid": 12688,
+  "screenshots": [
+    "native-window.png",
+    "workspaces.png",
+    "composer-session.png",
+    "health-ready.png"
+  ]
+}

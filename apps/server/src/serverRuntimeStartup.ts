@@ -64,6 +64,7 @@ import * as HealthTelemetry from "./telemetry/HealthTelemetry.ts";
 import { getServerOwners } from "./telemetry/Identify.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
+import { devspaceEnabled } from "./devspace/config.ts";
 import { headlessServeOutput, resolveLocalOrigin } from "./startupAccess.ts";
 
 export class ServerRuntimeStartupError extends Schema.TaggedError<ServerRuntimeStartupError>()(
@@ -473,7 +474,7 @@ export const openStartupBrowser = Effect.gen(function* () {
   const serverConfig = yield* ServerConfig.ServerConfig;
   const target =
     serverConfig.devUrl?.toString() ?? resolveLocalOrigin(serverConfig.host, serverConfig.port);
-  if (serverConfig.mode !== "desktop") {
+  if (serverConfig.mode !== "desktop" && !devspaceEnabled()) {
     const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
     yield* announceStartupPairingUrl(yield* serverAuth.issueStartupPairingUrl(target));
   }
@@ -756,13 +757,23 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
         );
         if (serverConfig.startupPresentation === "headless") {
           yield* Effect.logDebug("startup phase: headless access info");
-          const output = yield* headlessServeOutput({
-            serviceManaged: launcher.managed,
-            ...(options?.awaitTailscaleServePublished
-              ? { awaitTailscaleServePublished: options.awaitTailscaleServePublished }
-              : {}),
-          });
-          yield* runStartupPhase("headless.output", Console.log(output));
+          if (devspaceEnabled()) {
+            const origin = resolveLocalOrigin(serverConfig.host, serverConfig.port);
+            yield* runStartupPhase(
+              "headless.output",
+              Console.log(
+                `G3 Code is ready at ${origin}/ (native window; POST /devspace/bootstrap; no token in the URL)`,
+              ),
+            );
+          } else {
+            const output = yield* headlessServeOutput({
+              serviceManaged: launcher.managed,
+              ...(options?.awaitTailscaleServePublished
+                ? { awaitTailscaleServePublished: options.awaitTailscaleServePublished }
+                : {}),
+            });
+            yield* runStartupPhase("headless.output", Console.log(output));
+          }
         } else {
           yield* Effect.logDebug("startup phase: browser open check");
           yield* openStartupBrowser;
