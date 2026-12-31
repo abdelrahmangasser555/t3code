@@ -40,6 +40,7 @@ import { usageProbeTime } from "@t3tools/provider-core/server/usageLimits";
 import * as ModelManifest from "./ModelManifest.ts";
 import { applyProviderCompatibility } from "./providerCompatibility.ts";
 import * as ServerConfig from "../config.ts";
+import { markLazyProviderInit } from "../devspace/processEnv.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { refreshPathFromLoginShell, refreshWindowsPath } from "../os-jank.ts";
 import * as ProviderInstallationGate from "./ProviderInstallationGate.ts";
@@ -1601,6 +1602,7 @@ export const layer = Layer.effect(
     const preloadAdapter = Effect.fn("ProviderRegistry.preloadAdapter")(function* (
       instanceId: ProviderInstanceId,
     ) {
+      markLazyProviderInit();
       const instance = yield* instanceRegistry.getInstance(instanceId);
       if (instance?.enabled && instance.orchestrationAdapter.preload) {
         yield* instance.orchestrationAdapter.preload;

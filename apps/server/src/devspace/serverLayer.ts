@@ -3,11 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
-import {
-  bootstrapCodeFilePath,
-  mintBootstrapCode,
-  writeBootstrapCodeFile,
-} from "./bootstrap.ts";
+import { bootstrapCodeFilePath, mintBootstrapCode, writeBootstrapCodeFile } from "./bootstrap.ts";
 import { postBrainEvent } from "./brain.ts";
 import { devspaceEnabled, readDevspaceConfig, rememberDevspaceBaseDir } from "./config.ts";
 import {

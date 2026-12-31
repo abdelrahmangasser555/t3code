@@ -19,10 +19,7 @@ export function resolveLaunchWindow(env: Env = process.env): LaunchWindow {
   return "none";
 }
 
-export function nativeWindowTarget(
-  origin: string,
-  env: Env = process.env,
-): NativeWindowTarget {
+export function nativeWindowTarget(origin: string, env: Env = process.env): NativeWindowTarget {
   const launch = resolveLaunchWindow(env);
   const url = origin.replace(/\/+$/, "") + "/";
   const kind = launch === "desktop" ? "desktop" : launch === "browser" ? "browser" : "webview";
@@ -31,7 +28,9 @@ export function nativeWindowTarget(
 
 export function desktopAppCommand(
   env: Env = process.env,
-): { readonly command: string; readonly args: readonly string[]; readonly cwd?: string } | undefined {
+):
+  | { readonly command: string; readonly args: readonly string[]; readonly cwd?: string }
+  | undefined {
   const bin = env.T3CODE_DESKTOP_BIN?.trim();
   if (bin) return { command: bin, args: [] };
   const start = NodePath.resolve(

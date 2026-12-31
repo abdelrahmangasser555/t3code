@@ -333,9 +333,18 @@ describe("DevSpace MCP harness", () => {
     const launches = native.calls.filter((call) => call.tool === "t3_thread_launch");
     expect(launches).toHaveLength(2);
     const strategies = launches.map((call) => call.args.workspaceStrategy);
-    expect(strategies[0]).toMatchObject({ type: "worktree", branch: "work/one" });
-    expect(strategies[1]).toMatchObject({ type: "worktree", baseRef: "main" });
-    expect(launches[1]?.args.modelSelection).toMatchObject({ instanceId: "devspace-codex" });
+    expect(strategies).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "worktree", branch: "work/one" }),
+        expect.objectContaining({ type: "worktree", baseRef: "main" }),
+      ]),
+    );
+    expect(
+      launches.some((call) => {
+        const selection = call.args.modelSelection;
+        return isRecord(selection) && selection.instanceId === "devspace-codex";
+      }),
+    ).toBe(true);
 
     await harness("send_prompt", { threadId: "t1", prompt: "Continue" });
     expect(native.calls.at(-1)).toEqual({

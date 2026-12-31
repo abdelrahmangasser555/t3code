@@ -13,9 +13,9 @@ describe("DevSpace native window launch", () => {
     expect(target.kind).toBe("webview");
     expect(target.url).toBe("http://127.0.0.1:3773/");
     expect(target.url).not.toMatch(/token|ticket|code=/);
-    expect(nativeWindowTarget("http://127.0.0.1:3773", { DEVSPACE_LAUNCH_WINDOW: "browser" }).kind).toBe(
-      "browser",
-    );
+    expect(
+      nativeWindowTarget("http://127.0.0.1:3773", { DEVSPACE_LAUNCH_WINDOW: "browser" }).kind,
+    ).toBe("browser");
   });
 
   it("honours PORT for the documented spawn command and finds the desktop app when present", () => {

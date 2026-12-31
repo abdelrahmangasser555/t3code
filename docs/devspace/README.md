@@ -35,10 +35,11 @@ OS Dev Box **spawns G3 Code as its own native window** (a Tauri `WebviewWindow`,
 One documented command the launcher can spawn with `PORT` and env:
 
 ```sh
-PORT=3773 T3CODE_DEVSPACE=1 t3 devspace start --subscription pooled --workspaces /workspaces --host 127.0.0.1
+PORT=3773 T3CODE_DEVSPACE=1 node --max-old-space-size=384 --max-semi-space-size=8 \
+  apps/server/dist/bin.mjs devspace start --subscription pooled --workspaces /workspaces --host 127.0.0.1
 ```
 
-From this checkout, after `vp pack` in `apps/server`, replace `t3` with `node apps/server/dist/bin.mjs`. From source without packing, the same argv works as `node apps/server/src/bin.ts` when `VITE_DEV_SERVER_URL` points at the web UI (so `GET /health` is ready). `--port` wins over `DEVSPACE_PORT`, then `PORT`, then `3773`.
+Pack with `T3CODE_PACK_SOURCEMAP=0 vp pack` in `apps/server` (V8 keeps every loaded module's source resident; skip maps). The process always serves `apps/web/dist` on the same origin; `VITE_DEV_SERVER_URL` is ignored. Provider CLI health checks wait until the first thread/session. `--port` wins over `DEVSPACE_PORT`, then `PORT`, then `3773`.
 
 ```sh
 t3 devspace start --subscription personal --workspaces /path/to/local/projects
@@ -67,7 +68,7 @@ The process does not open a pairing URL (that would put a token in the query str
 ```sh
 export T3CODE_DEVSPACE=1
 export DEVSPACE_SUBSCRIPTION_MODE=pooled
-export DEVSPACE_AI_PROXY_URL=http://127.0.0.1:8787
+export DEVSPACE_AI_PROXY_URL=http://127.0.0.1:8080
 export DEVSPACE_API_URL=http://127.0.0.1:3001
 export DEVSPACE_WORKSPACE_ROOT=/workspaces
 export DEVSPACE_SKILLS_DIR=/workspaces/.devspace/skills
@@ -88,7 +89,7 @@ End-to-end screenshots from Playwright driving the real window: [screenshots/](s
 | Variable                                                             | Meaning                                                                                                                                                                          |
 | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DEVSPACE_SUBSCRIPTION_MODE`                                         | `pooled` or `personal`. Defaults to pooled when `DEVSPACE_AI_PROXY_URL` is set, otherwise personal.                                                                              |
-| `DEVSPACE_AI_PROXY_URL`                                              | Pooled mode: base URL of DevSpace ai-proxy. Claude uses `/anthropic/v1/messages`; Codex uses `/codex/v1/responses`.                                                              |
+| `DEVSPACE_AI_PROXY_URL`                                              | Pooled mode: base URL of the DevSpace AI proxy (typically `http://127.0.0.1:8080`). Claude is sent to `{proxy}/anthropic`; Codex to `{proxy}/codex/v1`.                          |
 | `DEVSPACE_TOKEN`, `DEVSPACE_TOKEN_FILE`                              | Scoped DevSpace user token (`dsp_…`), or a one-time launcher ticket (`dsh_…`). A `dsh_` file must be mode 0600. Required in pooled mode unless a handoff ticket is present.      |
 | `DEVSPACE_API_URL`                                                   | DevSpace API origin for handoff consume and brain events. Defaults to `http://127.0.0.1:3001`.                                                                                   |
 | `DEVSPACE_DEFAULT_PROVIDER`                                          | `claude` (default) or `codex`.                                                                                                                                                   |
@@ -98,7 +99,7 @@ End-to-end screenshots from Playwright driving the real window: [screenshots/](s
 | `WORKSPACE_ROOT`, `DEVSPACE_WORKSPACE_ROOT`                          | Shared folder. Defaults to `/workspaces` in pooled mode (and becomes the process cwd) and the current directory in personal mode.                                                |
 | `DEVSPACE_WORKSPACES_DIR`                                            | Overrides the resolved workspace root with an absolute path.                                                                                                                     |
 | `DEVSPACE_SKILLS_DIR`, `DEVSPACE_BRAIN_DIR`                          | Skills and brain directories. Defaults to `/workspaces/.devspace/skills` and `/workspaces/.devspace/brain`.                                                                      |
-| `DEVELOPER_ORIGIN`, `ADMIN_ORIGIN`, `DEVSPACE_FRAME_ANCESTORS`       | Optional extra origins allowed to frame the UI. Native-window mode defaults to `frame-ancestors 'none'` (not an iframe).                                                          |
+| `DEVELOPER_ORIGIN`, `ADMIN_ORIGIN`, `DEVSPACE_FRAME_ANCESTORS`       | Optional extra origins allowed to frame the UI. Native-window mode defaults to `frame-ancestors 'none'` (not an iframe).                                                         |
 | `DEVSPACE_LAUNCH_WINDOW`                                             | `none` (default; Tauri/launcher owns the window), `browser`, or `desktop`.                                                                                                       |
 | `DEVSPACE_BOOTSTRAP_FILE`                                            | Path of the 0600 single-use bootstrap code (default `$T3CODE_HOME/devspace/bootstrap-code`).                                                                                     |
 | `T3CODE_DESKTOP_BIN`                                                 | Optional t3code desktop executable to spawn when `DEVSPACE_LAUNCH_WINDOW=desktop`.                                                                                               |
@@ -111,9 +112,29 @@ End-to-end screenshots from Playwright driving the real window: [screenshots/](s
 
 In **pooled** mode, G3 Code provides locked Claude and Codex providers named as the DevSpace default subscription. The built-in default providers are disabled. The token is injected into the managed provider processes at launch and is not written to settings or returned to clients. The web, desktop, and mobile provider settings replace the credential editor with a read-only notice. If the proxy is unavailable, requests fail; there is no direct fallback.
 
+The DevSpace AI proxy must listen on **8080** (or the URL in `DEVSPACE_AI_PROXY_URL`) and accept the scoped `dsp_…` user token. G3 Code injects these process env vars into the CLIs (never into settings or logs):
+
+| CLI         | Env G3 Code sets                                                                                           | Proxy path the CLI calls |
+| ----------- | ---------------------------------------------------------------------------------------------------------- | ------------------------ |
+| Claude Code | `ANTHROPIC_BASE_URL={proxy}/anthropic`, `ANTHROPIC_AUTH_TOKEN={dsp_ token}` (`ANTHROPIC_API_KEY` is unset) | `{proxy}/anthropic`      |
+| Codex       | `DEVSPACE_CODEX_TOKEN={dsp_ token}`, `config.toml` `model_providers.devspace.base_url={proxy}/codex/v1`    | `{proxy}/codex/v1`       |
+
+Do not point the CLIs at `api.anthropic.com` or `api.openai.com` in pooled mode. Personal mode does not set these; the user signs in through the normal provider settings (API key or OAuth).
+
 In **personal** mode, G3 Code runs as a local sidecar and uses the user's own subscriptions and keys through the normal provider settings.
 
 Both modes disable telemetry, the upstream remote-connection service, and the app's own updates.
+
+## RAM and cold start
+
+DevSpace densifies ~25–30 users per 32 GB node. Idle RSS and time-to-`GET /health` are the budget.
+
+|            | Before (source `bin.ts`, default V8) | Target   | How                                                                                           |
+| ---------- | ------------------------------------ | -------- | --------------------------------------------------------------------------------------------- |
+| Cold start | 4842 ms                              | <3000 ms | Packed `dist/bin.mjs`, no Vite, no sourcemaps, lazy provider probes                           |
+| Idle RSS   | 591.9 MB                             | <300 MB  | Same pack + `--max-old-space-size=384 --max-semi-space-size=8` (never `--enable-source-maps`) |
+
+`t3 devspace start` unsets `VITE_DEV_SERVER_URL`, sets `NODE_ENV=production`, and skips auto-bootstrapping a project from cwd. Provider CLI `--version` probes wait until the first thread (set `T3CODE_DEVSPACE_EAGER_PROVIDERS=1` to restore the old behaviour). V8 flags must be on the `node` argv or `NODE_OPTIONS` **when the process is spawned**; they cannot be applied afterwards. Do not pass `--enable-source-maps`. Recorded numbers: [screenshots/metrics.json](screenshots/metrics.json).
 
 ## Shared workspaces and MCP harness
 

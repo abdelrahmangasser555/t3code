@@ -6,9 +6,9 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import * as NodeUrl from "node:url";
+import * as NodeURL from "node:url";
 
-const here = NodePath.dirname(NodeUrl.fileURLToPath(import.meta.url));
+const here = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
 const repoRoot = NodePath.resolve(here, "../../../..");
 const serverDir = NodePath.resolve(here, "../..");
 const screenshots = NodePath.join(repoRoot, "docs/devspace/screenshots");
@@ -19,6 +19,14 @@ const API_PORT = Number(process.env.DEVSPACE_E2E_API_PORT || "30017");
 const HOST = "127.0.0.1";
 const ORIGIN = `http://${HOST}:${PORT}`;
 const TICKET = "dsh_e2e_native_window_ticket";
+const V8_FLAGS = ["--max-old-space-size=384", "--max-semi-space-size=8"];
+const BEFORE = {
+  coldStartMs: 4842,
+  idleRssMb: 591.9,
+  runtime: "node --experimental-strip-types apps/server/src/bin.ts",
+  notes:
+    "TypeScript source in-process, default V8 heap, Vite unset, provider CLI probes after listen",
+};
 
 const children = [];
 const startedAt = Date.now();
@@ -63,6 +71,42 @@ function rssKb(pid) {
   } catch {
     return null;
   }
+}
+
+function smapsRollup(pid) {
+  try {
+    const text = NodeFS.readFileSync(`/proc/${pid}/smaps_rollup`, "utf8");
+    const pick = (name) => {
+      const match = new RegExp(`^${name}:\\s+(\\d+)\\s+kB`, "m").exec(text);
+      return match ? Number(match[1]) : null;
+    };
+    return {
+      rssKb: pick("Rss"),
+      pssKb: pick("Pss"),
+      privateKb:
+        pick("Private_Clean") != null ? pick("Private_Clean") + (pick("Private_Dirty") ?? 0) : null,
+      swapKb: pick("Swap"),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function resolveServerEntry() {
+  const packed = NodePath.join(serverDir, "dist/bin.mjs");
+  if (NodeFS.existsSync(packed)) {
+    return { packed: true, args: [...V8_FLAGS, packed, "devspace", "start"] };
+  }
+  return {
+    packed: false,
+    args: [
+      ...V8_FLAGS,
+      "--experimental-strip-types",
+      NodePath.join(serverDir, "src/bin.ts"),
+      "devspace",
+      "start",
+    ],
+  };
 }
 
 function startHandoffApi() {
@@ -123,7 +167,7 @@ async function main() {
 
   const api = await startHandoffApi();
   children.push({
-    kill: (signal) => api.close(),
+    kill: (_signal) => api.close(),
     exitCode: null,
     signalCode: null,
     stdout: { on() {} },
@@ -152,15 +196,16 @@ async function main() {
     HOST,
   };
   delete serverEnv.VITE_DEV_SERVER_URL;
+  delete serverEnv.NODE_DEBUG;
+  serverEnv.NODE_ENV = "production";
+  serverEnv.T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD = "false";
 
+  const entry = resolveServerEntry();
   const coldStartBegin = Date.now();
   const server = spawn(
     process.execPath,
     [
-      "--experimental-strip-types",
-      NodePath.join(serverDir, "src/bin.ts"),
-      "devspace",
-      "start",
+      ...entry.args,
       "--host",
       HOST,
       "--port",
@@ -196,6 +241,7 @@ async function main() {
   const coldStartMs = Date.now() - coldStartBegin;
   await new Promise((resolve) => setTimeout(resolve, 2000));
   const idleRssKb = rssKb(server.pid);
+  const idleSmaps = smapsRollup(server.pid);
 
   const bootstrapFile = NodePath.join(home, "g3", "devspace", "bootstrap-code");
   const bootstrapDeadline = Date.now() + 10_000;
@@ -220,7 +266,9 @@ async function main() {
     maxRedirects: 0,
   });
   if (bootstrapResponse.status() !== 302) {
-    throw new Error(`bootstrap status ${bootstrapResponse.status()} ${await bootstrapResponse.text()}`);
+    throw new Error(
+      `bootstrap status ${bootstrapResponse.status()} ${await bootstrapResponse.text()}`,
+    );
   }
   const location = bootstrapResponse.headers()["location"] ?? "";
   if (location.includes("token") || location.includes("code=") || location.includes(code)) {
@@ -264,7 +312,31 @@ async function main() {
     await composer.click({ timeout: 8000 }).catch(() => {});
     await page.keyboard.type("List files in this workspace.").catch(() => {});
   }
-  await page.screenshot({ path: NodePath.join(screenshots, "composer-session.png"), fullPage: true });
+  const send = page.getByRole("button", { name: /send/i }).first();
+  if (await send.isVisible().catch(() => false)) {
+    await send.click().catch(() => {});
+    await page.waitForTimeout(4000);
+  }
+  await page.screenshot({
+    path: NodePath.join(screenshots, "composer-session.png"),
+    fullPage: true,
+  });
+
+  const authHint = page.getByText(
+    /sign in|log in|api key|authenticate|not authenticated|open provider settings|connect.*claude|claude\.ai/i,
+  );
+  const reachedAuth =
+    (await authHint
+      .first()
+      .isVisible()
+      .catch(() => false)) ||
+    /sign in|api key|authenticate|provider settings/i.test(
+      await page
+        .locator("body")
+        .innerText()
+        .catch(() => ""),
+    );
+  await page.screenshot({ path: NodePath.join(screenshots, "provider-auth.png"), fullPage: true });
 
   const providers = {
     claude: await which("claude"),
@@ -275,14 +347,38 @@ async function main() {
   await page.screenshot({ path: NodePath.join(screenshots, "health-ready.png"), fullPage: true });
   await browser.close();
 
+  const idleRssMb = idleRssKb == null ? null : Math.round((idleRssKb / 1024) * 10) / 10;
   const metrics = {
     appId: "g3-code",
     origin: ORIGIN,
+    before: BEFORE,
+    after: {
+      coldStartMs,
+      idleRssMb,
+      idleRssKb,
+      runtime: entry.packed
+        ? "node dist/bin.mjs (packed, no sourcemaps)"
+        : "source --experimental-strip-types",
+      v8: V8_FLAGS,
+      packed: entry.packed,
+      nodeEnv: "production",
+      viteDevServerUrl: false,
+      lazyProviders: true,
+    },
     coldStartMs,
     idleRssKb,
-    idleRssMb: idleRssKb == null ? null : Math.round((idleRssKb / 1024) * 10) / 10,
+    idleRssMb,
+    idleSmaps,
+    targets: { coldStartMs: 3000, idleRssMb: 300 },
     health,
     providersInstalled: providers,
+    session: {
+      prompt: "List files in this workspace.",
+      reachedProviderAuth: reachedAuth,
+      credentialsPresent: Boolean(
+        process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN,
+      ),
+    },
     window: "playwright-chromium (native top-level, not iframe)",
     bootstrap: "POST /devspace/bootstrap cookie SameSite=Strict",
     elapsedMs: Date.now() - startedAt,
@@ -291,6 +387,7 @@ async function main() {
       "native-window.png",
       "workspaces.png",
       "composer-session.png",
+      "provider-auth.png",
       "health-ready.png",
     ],
   };
@@ -300,11 +397,15 @@ async function main() {
     [
       "# G3 Code native-window screenshots",
       "",
-      `Cold start to \`GET /health\` ready: **${metrics.coldStartMs} ms**. Idle RSS: **${metrics.idleRssMb ?? "n/a"} MB**.`,
+      `Cold start to \`GET /health\` ready: **${metrics.coldStartMs} ms** (before ${BEFORE.coldStartMs} ms, target <3000 ms). Idle RSS: **${metrics.idleRssMb ?? "n/a"} MB** (before ${BEFORE.idleRssMb} MB, target <300 MB).`,
+      "",
+      `- Runtime: ${metrics.after.runtime}`,
+      `- V8: ${V8_FLAGS.join(" ")}`,
       "",
       "- ![Native window](native-window.png)",
       "- ![Workspaces](workspaces.png)",
       "- ![Composer](composer-session.png)",
+      "- ![Provider auth](provider-auth.png)",
       "- ![Health ready](health-ready.png)",
       "",
       "See `metrics.json` for the machine-readable record.",

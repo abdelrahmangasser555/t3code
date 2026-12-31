@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 
 import { CLAUDE_INSTANCE, CODEX_INSTANCE, type DevspaceConfig, isRecord } from "./config.ts";
+import { markLazyProviderInit } from "./processEnv.ts";
 import { devspaceAppName } from "@t3tools/shared/devspaceBrand";
 
 const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
@@ -508,8 +509,10 @@ export function createHarness(options: {
       case "list_threads":
         return listThreads(args);
       case "create_thread":
+        markLazyProviderInit();
         return createThread(args);
       case "send_prompt": {
+        markLazyProviderInit();
         const threadId = required(args, "threadId");
         const prompt = required(args, "prompt");
         const mode = optional(args, "mode") ?? "queue";

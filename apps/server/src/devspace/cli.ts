@@ -3,6 +3,7 @@ import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 
 import { atomicWriteJson, readDevspaceConfig, type Env } from "./config.ts";
+import { applyDevspaceRuntimeEnv } from "./processEnv.ts";
 import { readStatus, releaseMetadata, statusIsLive } from "./release.ts";
 import { desktopAppCommand, resolveLaunchWindow } from "./window.ts";
 import { DEVSPACE_CODE_APP_ID, resolveDevspaceBrand } from "@t3tools/shared/devspaceBrand";
@@ -30,6 +31,9 @@ const HELP = [
   "",
   "Set DEVSPACE_CODE_APP_NAME to change the application name.",
   "Set DEVSPACE_LAUNCH_WINDOW=browser|desktop to open a host window (default: none, launcher owns it).",
+  "",
+  "RAM: spawn with --max-old-space-size=384 --max-semi-space-size=8 (do not pass --enable-source-maps).",
+  "and a packed `t3` (or node apps/server/dist/bin.mjs). Vite/dev URLs are ignored.",
 ].join(String.fromCharCode(10));
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -97,6 +101,7 @@ export async function runDevspaceCli(): Promise<boolean> {
   }
 
   process.env.T3CODE_DEVSPACE = "1";
+  applyDevspaceRuntimeEnv();
   const mapping: Array<[string | undefined, string]> = [
     [values.subscription, "DEVSPACE_SUBSCRIPTION_MODE"],
     [values.workspaces && NodePath.resolve(values.workspaces), "DEVSPACE_WORKSPACES_DIR"],

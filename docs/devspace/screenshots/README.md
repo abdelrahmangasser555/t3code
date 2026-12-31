@@ -1,13 +1,14 @@
 # G3 Code native-window screenshots
 
-Playwright drove a top-level Chromium window (not an iframe) against the real G3 Code
-process started with `PORT=3773 t3 devspace start`.
+Cold start to `GET /health` ready: **2602 ms** (before 4842 ms, target <3000 ms). Idle RSS: **274.1 MB** (before 591.9 MB, target <300 MB).
 
-Cold start to `GET /health` ready: **4842 ms**. Idle RSS: **591.9 MB**.
+- Runtime: node dist/bin.mjs (packed, no sourcemaps)
+- V8: --max-old-space-size=384 --max-semi-space-size=8
 
-- ![Native window after POST /devspace/bootstrap](native-window.png) — signed-in onboarding, no token in the URL
-- ![Workspaces / project picker](workspaces.png) — main G3 Code shell after Start without an agent
-- ![Composer session](composer-session.png) — New thread with a prompt ready to send
-- ![Ready app](health-ready.png) — same origin after `/health` 200
+- ![Native window](native-window.png)
+- ![Workspaces](workspaces.png)
+- ![Composer](composer-session.png)
+- ![Provider auth](provider-auth.png)
+- ![Health ready](health-ready.png)
 
-See `metrics.json` for the machine-readable record. Claude Code / Codex / Grok Build CLIs were not installed in this environment; the composer is ready to start a session when they are.
+See `metrics.json` for the machine-readable record.

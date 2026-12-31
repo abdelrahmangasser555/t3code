@@ -22,7 +22,7 @@ export function resetBootstrapState(): void {
   codes.clear();
 }
 
-export function hashBootstrapCode(code: string): string {
+function hashBootstrapCode(code: string): string {
   return NodeCrypto.createHash("sha256").update(code).digest("hex");
 }
 

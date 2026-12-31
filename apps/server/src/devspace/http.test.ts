@@ -165,7 +165,7 @@ describe("DevSpace launcher HTTP", () => {
         const code = mintBootstrapCode({
           origins: ["http://127.0.0.1:3773"],
           token: "sess_bootstrap",
-          sessionExpiresAt: Date.now() + 60_000,
+          sessionExpiresAt: 2_000_000_000_000,
         });
         const boot = yield* Effect.promise(() =>
           handler(

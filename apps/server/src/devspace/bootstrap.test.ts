@@ -39,9 +39,7 @@ describe("DevSpace bootstrap codes", () => {
     });
     expect(code).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(code).not.toContain("token");
-    expect(
-      consumeBootstrapCode(code, { origin: "http://127.0.0.1:3773", now: now + 1 }),
-    ).toEqual({
+    expect(consumeBootstrapCode(code, { origin: "http://127.0.0.1:3773", now: now + 1 })).toEqual({
       ok: true,
       token: "sess_token",
       sessionExpiresAt: now + 86_400_000,
@@ -74,18 +72,23 @@ describe("DevSpace bootstrap codes", () => {
       now,
     });
     expect(
-      consumeBootstrapCode(later, { origin: "http://127.0.0.1:3773", now: now + BOOTSTRAP_TTL_MS + 1 }),
+      consumeBootstrapCode(later, {
+        origin: "http://127.0.0.1:3773",
+        now: now + BOOTSTRAP_TTL_MS + 1,
+      }),
     ).toEqual({ ok: false, code: "bootstrap_expired" });
   });
 
   it("allows a missing Origin (top-level form POST) and writes a 0600 code file", () => {
+    const now = 1_000_000;
     const code = mintBootstrapCode({
       origins: ["http://127.0.0.1:3773"],
       token: "sess_token",
-      sessionExpiresAt: Date.now() + 60_000,
+      sessionExpiresAt: now + 60_000,
+      now,
     });
     expect(originAllowed(undefined, ["http://127.0.0.1:3773"])).toBe(true);
-    expect(consumeBootstrapCode(code, {})).toMatchObject({ ok: true, token: "sess_token" });
+    expect(consumeBootstrapCode(code, { now })).toMatchObject({ ok: true, token: "sess_token" });
     const file = bootstrapCodeFilePath({ baseDir: temp });
     writeBootstrapCodeFile(file, "dsc_file_code");
     expect(readBootstrapCodeFile(file)).toBe("dsc_file_code");

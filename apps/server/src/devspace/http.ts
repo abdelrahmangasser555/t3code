@@ -14,11 +14,7 @@ import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerConfig from "../config.ts";
 import { requestUrl } from "../requestUrl.ts";
-import {
-  BOOTSTRAP_COOKIE_SAMESITE,
-  consumeBootstrapCode,
-  safeBootstrapNext,
-} from "./bootstrap.ts";
+import { BOOTSTRAP_COOKIE_SAMESITE, consumeBootstrapCode, safeBootstrapNext } from "./bootstrap.ts";
 import { launcherResponseHeaders } from "./csp.ts";
 import { devspaceEnabled, isRecord, readDevspaceConfig } from "./config.ts";
 import {
@@ -86,26 +82,25 @@ const requestOrigin = (request: HttpServerRequest.HttpServerRequest): string | u
 
 const FALLBACK_COOKIE_NAME = "t3_session";
 
-const attachSessionCookie = (
+const attachSessionCookie = Effect.fn("devspace.attachSessionCookie")(function* (
   request: HttpServerRequest.HttpServerRequest,
   token: string,
-  expiresAt: Date,
-) =>
-  Effect.gen(function* () {
-    const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
-    const cookieName = Option.isSome(sessions) ? sessions.value.cookieName : FALLBACK_COOKIE_NAME;
-    const cookies = yield* Effect.fromResult(
-      Cookies.set(Cookies.empty, cookieName, token, {
-        ...sessionCookieOptions(request),
-        expires: expiresAt,
-      }),
-    ).pipe(Effect.orElseSucceed(() => undefined));
-    if (cookies) {
-      yield* HttpEffect.appendPreResponseHandler((_request, response) =>
-        Effect.succeed(HttpServerResponse.mergeCookies(response, cookies)),
-      );
-    }
-  });
+  expiresAt: DateTime.DateTime,
+) {
+  const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
+  const cookieName = Option.isSome(sessions) ? sessions.value.cookieName : FALLBACK_COOKIE_NAME;
+  const cookies = yield* Effect.fromResult(
+    Cookies.set(Cookies.empty, cookieName, token, {
+      ...sessionCookieOptions(request),
+      expires: DateTime.toDate(expiresAt),
+    }),
+  ).pipe(Effect.orElseSucceed(() => undefined));
+  if (cookies) {
+    yield* HttpEffect.appendPreResponseHandler((_request, response) =>
+      Effect.succeed(HttpServerResponse.mergeCookies(response, cookies)),
+    );
+  }
+});
 
 const readBootstrapBody = Effect.fn("devspace.bootstrap.body")(function* (
   request: HttpServerRequest.HttpServerRequest,
@@ -146,9 +141,9 @@ const bootstrapPostHandler = Effect.gen(function* () {
   const next = body.next;
   const origin = requestOrigin(request);
 
-  const minted = consumeBootstrapCode(code, { origin });
+  const minted = consumeBootstrapCode(code, origin === undefined ? {} : { origin });
   if (minted.ok) {
-    yield* attachSessionCookie(request, minted.token, new Date(minted.sessionExpiresAt));
+    yield* attachSessionCookie(request, minted.token, DateTime.makeUnsafe(minted.sessionExpiresAt));
     return HttpServerResponse.redirect(next, {
       status: 302,
       headers: launcherResponseHeaders(),
@@ -197,7 +192,7 @@ const bootstrapPostHandler = Effect.gen(function* () {
       identity: consumed.identity,
       ticketHash: hashTicket(code),
     });
-    yield* attachSessionCookie(request, issued.token, DateTime.toDate(issued.expiresAt));
+    yield* attachSessionCookie(request, issued.token, issued.expiresAt);
     return HttpServerResponse.redirect(next, {
       status: 302,
       headers: launcherResponseHeaders(),
@@ -261,7 +256,7 @@ const layerHandoffMiddleware = HttpRouter.middleware(
         }
         token = issued.token;
         rememberHandoff({ token, identity: consumed.identity, ticketHash: hashTicket(ticket) });
-        yield* attachSessionCookie(request, issued.token, DateTime.toDate(issued.expiresAt));
+        yield* attachSessionCookie(request, issued.token, issued.expiresAt);
       }
 
       const headers = Headers.set(request.headers, "authorization", `Bearer ${token}`);
