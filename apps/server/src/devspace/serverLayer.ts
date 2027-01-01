@@ -13,6 +13,7 @@ import {
   readHandoffTicket,
   rememberHandoff,
 } from "./handoff.ts";
+import { currentDevspaceMcpConfig, syncDevspaceMcpConfig } from "./mcpConfig.ts";
 import { installConsoleRedaction, isHandoffTicket } from "./redact.ts";
 import { nativeWindowHint } from "./window.ts";
 import { startDevspaceRuntime } from "./runtime.ts";
@@ -82,9 +83,16 @@ export const startDevspaceServer = Effect.fn("Devspace.start")(function* (input:
           sessionExpiresAt: DateTime.toEpochMillis(issued.expiresAt),
         });
         writeBootstrapCodeFile(bootstrapCodeFilePath(config), bootstrapCode);
+        const mcpSync = await syncDevspaceMcpConfig({
+          config,
+          apiUrl: config.apiUrl,
+          token: identity.env.DEVSPACE_TOKEN || config.token,
+        });
         installConsoleRedaction(() => [
           config.token,
           config.mcpToken,
+          mcpSync.token ?? "",
+          currentDevspaceMcpConfig()?.token ?? "",
           readHandoffTicket(),
           bootstrapCode,
         ]);

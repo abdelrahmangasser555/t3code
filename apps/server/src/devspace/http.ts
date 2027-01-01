@@ -27,6 +27,7 @@ import {
   hashTicket,
 } from "./handoff.ts";
 import { canServeUi, healthBody } from "./health.ts";
+import { syncDevspaceMcpConfig } from "./mcpConfig.ts";
 import { acceptOpen, peekLastOpen } from "./open.ts";
 import { PathConfineError } from "./paths.ts";
 import { isHandoffTicket } from "./redact.ts";
@@ -40,6 +41,19 @@ const healthHandler = Effect.gen(function* () {
     return json(503, { ok: false, ready: false, appId: "g3-code" });
   }
   return json(200, healthBody());
+});
+
+const postMcpRefreshHandler = Effect.gen(function* () {
+  const config = readDevspaceConfig();
+  if (!config) return json(404, { error: "Not found." });
+  const result = yield* Effect.tryPromise({
+    try: () => syncDevspaceMcpConfig({ config }),
+    catch: () => ({ ok: false as const, error: "Failed to refresh MCP config." }),
+  });
+  if (!result.ok) {
+    return json(502, { ok: false, error: result.error ?? "Failed to refresh MCP config." });
+  }
+  return json(200, { ok: true, gatewayUrl: result.gatewayUrl });
 });
 
 const getOpenHandler = Effect.sync(() => json(200, { open: peekLastOpen() }));
@@ -307,6 +321,7 @@ export const layerDevspaceHttp = Layer.unwrap(
       HttpRouter.add("POST", "/open", postOpenHandler),
       HttpRouter.add("GET", "/devspace/bootstrap", bootstrapGetHandler),
       HttpRouter.add("POST", "/devspace/bootstrap", bootstrapPostHandler),
+      HttpRouter.add("POST", "/devspace/mcp/refresh", postMcpRefreshHandler),
       layerHandoffMiddleware,
     );
   }),
