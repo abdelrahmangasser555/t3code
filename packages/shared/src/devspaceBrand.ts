@@ -2,7 +2,7 @@
 // DEVSPACE_CODE_APP_NAME overrides it at runtime without rebuilding.
 export const DEVSPACE_CODE_APP_NAME = "G3 Code";
 
-export const DEVSPACE_BRAND_META = "devspace-code-app";
+const DEVSPACE_BRAND_META = "devspace-code-app";
 
 // Stable integration identifier used by OS Dev Box and the assistant.
 export const DEVSPACE_CODE_APP_ID = "g3-code";
@@ -77,7 +77,7 @@ export function escapeBrandHtml(value: string): string {
 }
 
 // Protocol prefixes and embedded system scripts must keep their original identifiers.
-export function isDevspaceBrandIdentifier(text: string): boolean {
+function isDevspaceBrandIdentifier(text: string): boolean {
   return text === "T3 Code · " || text.includes("Namespace T3");
 }
 
@@ -148,7 +148,8 @@ export const DEVSPACE_BRAND_ICON_PATH = "devspace-brand-icon.svg";
 export function renderDevspaceHtml(html: string, brand: DevspaceBrand): string {
   const name = escapeBrandHtml(brand.name);
   const rewritten = replaceUpstreamBrand(html, name)
-    .replace(/<title>[^<]*<\/title>/i, () => "<title>" + name + "</title>")
+    // oxlint-disable-next-line t3code/no-em-dash-copy -- canonical DevSpace window title contract
+    .replace(/<title>[^<]*<\/title>/i, () => "<title>" + name + " — DevSpace</title>")
     .replace(/<link\b[^>]*\brel="(?:icon|shortcut icon|apple-touch-icon)"[^>]*>/gi, "")
     .replace(
       /(<img\b[^>]*\bid="boot-shell-logo"[^>]*\bsrc=")[^"]*(")/i,

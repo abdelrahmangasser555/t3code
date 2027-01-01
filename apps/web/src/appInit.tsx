@@ -30,6 +30,7 @@ import { startThreadNotifications } from "./components/ThreadNotificationCoordin
 import { startGitHubStarPromptSync } from "./components/GitHubStarPrompt";
 import { startAgentOpenedPreviews } from "./components/preview/agentOpenedPreviews";
 import { startMainAppLocationTracking } from "./components/sidebar/mainAppLocation";
+import { getDevspaceBrand } from "@t3tools/shared/devspaceBrand";
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "./branding";
 import { resolveServerBackedAppDisplayName, resolveWindowTitle } from "./branding.logic";
 import { isElectron } from "./env";
@@ -163,8 +164,10 @@ function startDocumentTitle(router: AppRouter): void {
   let openThreadRef = readOpenThreadRef(router);
   let onGuestPage = readOnGuestPage();
   const write = async () => {
+    // oxlint-disable-next-line t3code/no-em-dash-copy -- canonical DevSpace window title contract
+    const defaultTitle = getDevspaceBrand() ? `${APP_DISPLAY_NAME} — DevSpace` : APP_DISPLAY_NAME;
     if (!isClientSettingsHydrated() || getClientSettings().broadcastMode) {
-      if (document.title !== APP_DISPLAY_NAME) document.title = APP_DISPLAY_NAME;
+      if (document.title !== defaultTitle) document.title = defaultTitle;
       return;
     }
     const m = await getMessages();
@@ -200,7 +203,12 @@ function startDocumentTitle(router: AppRouter): void {
       desktop: isElectron,
     });
     // Projects change whenever any project does; most changes leave the title alone.
-    if (document.title !== title) document.title = title;
+    const finalTitle =
+      getDevspaceBrand() && !title.includes("DevSpace")
+        ? // oxlint-disable-next-line t3code/no-em-dash-copy -- canonical DevSpace window title contract
+          `${title} — DevSpace`
+        : title;
+    if (document.title !== finalTitle) document.title = finalTitle;
   };
   // The open thread's own shell, since the shell lists skip threads hidden by a tag filter.
   let unsubscribeOpenThread = () => {};

@@ -65,6 +65,7 @@ import {
   isDevspaceBrandAsset,
   renderDevspaceAsset,
 } from "./devspace/brand.ts";
+import { spaFrameHeaders } from "./devspace/csp.ts";
 import { getDevspaceBrand } from "@t3tools/shared/devspaceBrand";
 import { ASSET_ROUTE_PREFIX, readMcpAppHtml, resolveAsset } from "./assets/AssetAccess.ts";
 import { sourceControlMediaResponse } from "./assets/sourceControlMediaResponse.ts";
@@ -1071,10 +1072,7 @@ const streamStaticFile = (file: FileSystem.File, size: bigint) =>
   );
 
 // The app can approve agents and start threads in one click, so no other site may frame it.
-const SPA_FRAME_HEADERS = {
-  "Content-Security-Policy": "frame-ancestors 'none'",
-  "X-Frame-Options": "DENY",
-};
+// DevSpace native-window mode keeps frame-ancestors 'none' unless an explicit allow-list is set.
 
 const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
   function* (
@@ -1185,7 +1183,7 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
         {
           headers: {
             "Cache-Control": "no-cache",
-            ...(isHtml ? SPA_FRAME_HEADERS : {}),
+            ...(isHtml ? spaFrameHeaders() : {}),
           },
           contentType: branded.contentType ?? mimeType,
         },
@@ -1209,7 +1207,7 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
     };
     const headers: Record<string, string> = {
       "Cache-Control": cacheControl,
-      ...(isHtml ? SPA_FRAME_HEADERS : {}),
+      ...(isHtml ? spaFrameHeaders() : {}),
       ...validators(fileInfo),
     };
     const etag = headers.ETag;
@@ -1262,7 +1260,7 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
         HttpServerResponse.uint8Array(bytes, {
           headers: {
             "Cache-Control": cacheControl,
-            ...(isHtml ? SPA_FRAME_HEADERS : {}),
+            ...(isHtml ? spaFrameHeaders() : {}),
             ...fallbackValidators,
           },
           contentType,

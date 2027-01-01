@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import { atomicWrite, atomicWriteJson, type DevspaceConfig, isRecord } from "./config.ts";
 import { createHarness, HARNESS_TOOLS, HarnessError } from "./harness.ts";
 import { createNativeMcp, type NativeSession } from "./nativeMcp.ts";
+import { redactSecrets } from "./redact.ts";
 import { processStartId, readStatus, releaseMetadata, statusIsLive } from "./release.ts";
 import { DEVSPACE_CODE_APP_ID, devspaceAppName } from "@t3tools/shared/devspaceBrand";
 
@@ -17,7 +18,7 @@ function digest(value: string) {
   return NodeCrypto.createHash("sha256").update(value).digest();
 }
 
-export function resolveMcpToken(config: DevspaceConfig): string {
+function resolveMcpToken(config: DevspaceConfig): string {
   if (config.mcpToken) return config.mcpToken;
   const path = NodePath.join(config.baseDir, "devspace", "mcp-token");
   if (NodeFS.existsSync(path)) {
@@ -67,6 +68,8 @@ export async function startDevspaceRuntime(options: {
   const { config } = options;
   const release = releaseMetadata();
   NodeFS.mkdirSync(config.workspacesDir, { recursive: true });
+  NodeFS.mkdirSync(config.skillsDir, { recursive: true });
+  NodeFS.mkdirSync(config.brainDir, { recursive: true });
   NodeFS.mkdirSync(config.baseDir, { recursive: true, mode: 0o700 });
   NodeFS.mkdirSync(NodePath.dirname(config.statusFile), { recursive: true, mode: 0o700 });
 
@@ -114,13 +117,7 @@ export async function startDevspaceRuntime(options: {
   let timer: NodeJS.Timeout | undefined;
   let polling = false;
 
-  const redact = (text: string, tokens: string[]) => {
-    let result = text;
-    for (const token of tokens) {
-      if (token) result = result.replaceAll(token, "[redacted]");
-    }
-    return result;
-  };
+  const redact = (text: string, tokens: string[]) => redactSecrets(text, tokens);
 
   const status = () => ({
     schemaVersion: 1,

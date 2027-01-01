@@ -223,6 +223,7 @@ import {
   RELAY_URL_SECRET,
 } from "./cloud/config.ts";
 import { devspaceEnabled } from "./devspace/config.ts";
+import { layerDevspaceHttp } from "./devspace/http.ts";
 import { startDevspaceServer } from "./devspace/serverLayer.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as EnvironmentAuthPolicy from "./auth/EnvironmentAuthPolicy.ts";
@@ -1061,6 +1062,7 @@ const layerMakeRoutes = Layer.mergeAll(
     DeviceHubProxy.layer,
     ServerBrowserStream.routeLayer,
     PreviewTunnel.routeLayer,
+    layerDevspaceHttp,
     ServerHttp.layerStaticAndDevRoute,
     Ws.layer,
     speechStreamRouteLayer,

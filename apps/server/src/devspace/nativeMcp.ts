@@ -10,7 +10,7 @@ export interface NativeSession {
 
 class Unauthorized extends Error {}
 
-export function parseMcpResponse(text: string, contentType: string, id: unknown): unknown {
+function parseMcpResponse(text: string, contentType: string, id: unknown): unknown {
   const payloads: unknown[] = [];
   if (contentType.includes("text/event-stream")) {
     for (const event of text.replaceAll("\r\n", "\n").split("\n\n")) {

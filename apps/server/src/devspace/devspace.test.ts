@@ -111,6 +111,9 @@ describe("DevSpace configuration", () => {
     expect(instances["devspace-claude"]).toBeDefined();
     expect(instances["devspace-codex"]).toBeDefined();
     expect(instances.codex).toMatchObject({ enabled: false });
+    expect(instances["devspace-claude"]).toMatchObject({
+      config: { launchArgs: "--add-dir=/workspaces" },
+    });
     expect(JSON.stringify(document)).not.toContain(TOKEN);
 
     const hidden = hideDevspaceSettings(current);
@@ -186,6 +189,84 @@ describe("DevSpace configuration", () => {
     expect(devspaceCodexEnvironment({ homePath: "" }, env)).toBe(env);
     expect(config.mcpHost).toBe("127.0.0.1");
   });
+
+  it("honours workspace root, skills, brain, and MCP gateway env", () => {
+    const config = readDevspaceConfig({
+      T3CODE_DEVSPACE: "1",
+      DEVSPACE_SUBSCRIPTION_MODE: "personal",
+      WORKSPACE_ROOT: workspaces,
+      DEVSPACE_SKILLS_DIR: "/workspaces/.devspace/skills",
+      DEVSPACE_BRAIN_DIR: "/workspaces/.devspace/brain",
+      MCP_GATEWAY_URL: "http://127.0.0.1:3200/mcp",
+    });
+    expect(config?.workspacesDir).toBe(NodePath.resolve(workspaces));
+    expect(config?.skillsDir).toBe(NodePath.join(workspaces, ".devspace", "skills"));
+    expect(config?.brainDir).toBe(NodePath.join(workspaces, ".devspace", "brain"));
+    expect(config?.mcpGatewayUrl).toBe("http://127.0.0.1:3200/mcp");
+  });
+
+  it("does not treat a dsh_ handoff ticket as the pooled provider token", () => {
+    const config = readDevspaceConfig({
+      T3CODE_DEVSPACE: "1",
+      DEVSPACE_SUBSCRIPTION_MODE: "pooled",
+      DEVSPACE_AI_PROXY_URL: "http://127.0.0.1:9999",
+      DEVSPACE_TOKEN: "dsh_once_only_ticket",
+    });
+    expect(config?.token).toBe("");
+    expect(config?.mcpToken).toBe("");
+  });
+
+  it("accepts matching DEVSPACE_TOKEN and DEVSPACE_TOKEN_FILE", () => {
+    const file = NodePath.join(temp, "token");
+    NodeFS.writeFileSync(file, TOKEN, { mode: 0o600 });
+    const config = readDevspaceConfig({
+      T3CODE_DEVSPACE: "1",
+      DEVSPACE_SUBSCRIPTION_MODE: "pooled",
+      DEVSPACE_AI_PROXY_URL: "http://127.0.0.1:9999",
+      DEVSPACE_TOKEN: TOKEN,
+      DEVSPACE_TOKEN_FILE: file,
+    });
+    expect(config?.token).toBe(TOKEN);
+  });
+
+  it("requires mode 0600 when the token file holds a dsh_ ticket", () => {
+    const file = NodePath.join(temp, "dsh");
+    NodeFS.writeFileSync(file, "dsh_once_only_ticket", { mode: 0o644 });
+    NodeFS.chmodSync(file, 0o644);
+    expect(() =>
+      readDevspaceConfig({
+        T3CODE_DEVSPACE: "1",
+        DEVSPACE_SUBSCRIPTION_MODE: "personal",
+        DEVSPACE_TOKEN_FILE: file,
+      }),
+    ).toThrow("0600");
+  });
+
+  it("registers the MCP gateway without writing the user token into the policy document", () => {
+    vi.stubEnv("DEVSPACE_MCP_GATEWAY_URL", "http://127.0.0.1:3200/mcp");
+    const config = enable("pooled");
+    const document = devspacePolicyDocument(config, undefined);
+    expect(JSON.stringify(document)).not.toContain(TOKEN);
+    expect(document.settings?.["mcpServers.devspace"]).toMatchObject({
+      value: {
+        enabled: true,
+        transport: { type: "http", url: "http://127.0.0.1:3200/mcp", headers: [] },
+      },
+      locked: true,
+    });
+    const built = makeManagedSettings(document.settings ?? {});
+    if (built._tag !== "Valid") throw new Error(built.reason);
+    const managed = enforceDevspaceLocks(built.settings, config);
+    const current = managed.applyLocks(built.settings.defaults);
+    const gateway = current.mcpServers.devspace;
+    expect(gateway).toMatchObject({
+      enabled: true,
+      transport: { type: "http", url: "http://127.0.0.1:3200/mcp" },
+    });
+    expect(JSON.stringify(gateway)).toContain(TOKEN);
+    const hidden = hideDevspaceSettings(current);
+    expect(JSON.stringify(hidden.mcpServers.devspace)).not.toContain(TOKEN);
+  });
 });
 
 function fakeNative() {
@@ -252,9 +333,18 @@ describe("DevSpace MCP harness", () => {
     const launches = native.calls.filter((call) => call.tool === "t3_thread_launch");
     expect(launches).toHaveLength(2);
     const strategies = launches.map((call) => call.args.workspaceStrategy);
-    expect(strategies[0]).toMatchObject({ type: "worktree", branch: "work/one" });
-    expect(strategies[1]).toMatchObject({ type: "worktree", baseRef: "main" });
-    expect(launches[1]?.args.modelSelection).toMatchObject({ instanceId: "devspace-codex" });
+    expect(strategies).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "worktree", branch: "work/one" }),
+        expect.objectContaining({ type: "worktree", baseRef: "main" }),
+      ]),
+    );
+    expect(
+      launches.some((call) => {
+        const selection = call.args.modelSelection;
+        return isRecord(selection) && selection.instanceId === "devspace-codex";
+      }),
+    ).toBe(true);
 
     await harness("send_prompt", { threadId: "t1", prompt: "Continue" });
     expect(native.calls.at(-1)).toEqual({

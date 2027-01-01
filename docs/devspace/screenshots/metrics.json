@@ -1,0 +1,61 @@
+{
+  "appId": "g3-code",
+  "origin": "http://127.0.0.1:3773",
+  "before": {
+    "coldStartMs": 4842,
+    "idleRssMb": 591.9,
+    "runtime": "node --experimental-strip-types apps/server/src/bin.ts",
+    "notes": "TypeScript source in-process, default V8 heap, Vite unset, provider CLI probes after listen"
+  },
+  "after": {
+    "coldStartMs": 2602,
+    "idleRssMb": 274.1,
+    "idleRssKb": 280728,
+    "runtime": "node dist/bin.mjs (packed, no sourcemaps)",
+    "v8": ["--max-old-space-size=384", "--max-semi-space-size=8"],
+    "packed": true,
+    "nodeEnv": "production",
+    "viteDevServerUrl": false,
+    "lazyProviders": true
+  },
+  "coldStartMs": 2602,
+  "idleRssKb": 280728,
+  "idleRssMb": 274.1,
+  "idleSmaps": {
+    "rssKb": 280728,
+    "pssKb": 249028,
+    "privateKb": 232184,
+    "swapKb": 0
+  },
+  "targets": {
+    "coldStartMs": 3000,
+    "idleRssMb": 300
+  },
+  "health": {
+    "ok": true,
+    "ready": true,
+    "appId": "g3-code",
+    "readyAt": 1798735582735
+  },
+  "providersInstalled": {
+    "claude": true,
+    "codex": false,
+    "grok": false
+  },
+  "session": {
+    "prompt": "List files in this workspace.",
+    "reachedProviderAuth": true,
+    "credentialsPresent": false
+  },
+  "window": "playwright-chromium (native top-level, not iframe)",
+  "bootstrap": "POST /devspace/bootstrap cookie SameSite=Strict",
+  "elapsedMs": 9695,
+  "pid": 18827,
+  "screenshots": [
+    "native-window.png",
+    "workspaces.png",
+    "composer-session.png",
+    "provider-auth.png",
+    "health-ready.png"
+  ]
+}

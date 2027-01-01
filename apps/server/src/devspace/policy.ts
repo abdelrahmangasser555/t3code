@@ -11,9 +11,9 @@ import {
   CLAUDE_INSTANCE,
   CODEX_INSTANCE,
   type DevspaceConfig,
-  httpUrl,
   isRecord,
   readDevspaceConfig,
+  VIRTUAL_WORKSPACES,
 } from "./config.ts";
 
 const DEFAULT_DRIVERS = [
@@ -31,7 +31,7 @@ const DEFAULT_DRIVERS = [
 
 const MANAGED = [CLAUDE_INSTANCE, CODEX_INSTANCE];
 
-export function publicProviderInstance<T extends { readonly driver: unknown }>(instance: T) {
+function publicProviderInstance<T extends { readonly driver: unknown }>(instance: T) {
   const value = instance as T & {
     readonly displayName?: string | undefined;
     readonly enabled?: boolean | undefined;
@@ -45,54 +45,41 @@ export function publicProviderInstance<T extends { readonly driver: unknown }>(i
   };
 }
 
+function publicMcpServer(url: string) {
+  return {
+    enabled: true,
+    transport: { type: "http" as const, url, headers: [] },
+  };
+}
+
 export function hideDevspaceSettings(settings: ServerSettings): ServerSettings {
   const config = readDevspaceConfig();
-  if (config?.mode !== "pooled") return settings;
-  const providerInstances: Record<string, unknown> = { ...settings.providerInstances };
-  for (const id of MANAGED) {
-    const instance = (settings.providerInstances as Record<string, { readonly driver: unknown }>)[
-      id
-    ];
-    if (instance) providerInstances[id] = publicProviderInstance(instance);
+  if (!config) return settings;
+  let next = settings;
+  if (config.mode === "pooled") {
+    const providerInstances: Record<string, unknown> = { ...settings.providerInstances };
+    for (const id of MANAGED) {
+      const instance = (settings.providerInstances as Record<string, { readonly driver: unknown }>)[
+        id
+      ];
+      if (instance) providerInstances[id] = publicProviderInstance(instance);
+    }
+    next = { ...next, providerInstances } as ServerSettings;
   }
-  return { ...settings, providerInstances } as ServerSettings;
+  if (next.mcpServers.devspace && config.mcpGatewayUrl) {
+    next = {
+      ...next,
+      mcpServers: { ...next.mcpServers, devspace: publicMcpServer(config.mcpGatewayUrl) },
+    };
+  }
+  return next;
 }
 
-function gatewayUrl(env: NodeJS.ProcessEnv): string | undefined {
-  const direct = env.DEVSPACE_MCP_GATEWAY_URL?.trim();
-  if (direct) return httpUrl(direct, "DEVSPACE_MCP_GATEWAY_URL");
-  const file = env.DEVSPACE_MCP_CONFIG?.trim();
-  if (!file) return undefined;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(NodeFS.readFileSync(file, "utf8"));
-  } catch {
-    throw new Error("DEVSPACE_MCP_CONFIG could not be read as JSON.");
-  }
-  if (!isRecord(parsed)) throw new Error("DEVSPACE_MCP_CONFIG must contain a JSON object.");
-  const servers = isRecord(parsed.mcpServers)
-    ? parsed.mcpServers
-    : isRecord(parsed.claudeCode) && isRecord(parsed.claudeCode.mcpServers)
-      ? parsed.claudeCode.mcpServers
-      : undefined;
-  const openbot = isRecord(parsed.openbot) ? parsed.openbot.servers : parsed.servers;
-  const candidate =
-    servers?.devspace ??
-    (Array.isArray(openbot)
-      ? openbot.find((entry) => isRecord(entry) && entry.name === "devspace")
-      : undefined) ??
-    (typeof parsed.url === "string" ? parsed : undefined);
-  if (!isRecord(candidate) || typeof candidate.url !== "string") {
-    throw new Error("DEVSPACE_MCP_CONFIG does not contain a DevSpace MCP gateway URL.");
-  }
-  return httpUrl(candidate.url, "DEVSPACE_MCP_CONFIG");
-}
-
-function prepareProviderHomes(config: DevspaceConfig, env: NodeJS.ProcessEnv): void {
+function prepareProviderHomes(config: DevspaceConfig): void {
   for (const dir of [config.claudeHome, config.codexHome]) {
     NodeFS.mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
-  const gateway = gatewayUrl(env);
+  const gateway = config.mcpGatewayUrl;
   const q = (value: string) => JSON.stringify(value);
   const codex = [
     'model_provider = "devspace"',
@@ -162,22 +149,32 @@ export function devspacePolicyDocument(
     connect: false as const,
     updates: { mode: "off" as const },
   };
-  if (config.mode === "personal") {
-    return {
-      schemaVersion: 1,
-      organization: existing?.organization ?? "DevSpace",
-      ...existing,
-      limits,
-    };
-  }
-  prepareProviderHomes(config, env);
-
   const settings: Record<string, { value: unknown; locked: boolean }> = {
     ...existing?.settings,
   };
   const lock = (path: string, value: unknown) => {
     settings[path] = { value, locked: true };
   };
+  if (config.mcpGatewayUrl) {
+    lock("mcpServers.devspace", {
+      enabled: true,
+      transport: {
+        type: "http",
+        url: config.mcpGatewayUrl,
+        headers: [],
+      },
+    });
+  }
+  if (config.mode === "personal") {
+    return {
+      schemaVersion: 1,
+      organization: existing?.organization ?? "DevSpace",
+      ...existing,
+      settings,
+      limits,
+    };
+  }
+  prepareProviderHomes(config);
   for (const driver of DEFAULT_DRIVERS) {
     lock(`providerInstances.${driver}`, { driver, enabled: false });
   }
@@ -188,6 +185,7 @@ export function devspacePolicyDocument(
     config: {
       enabled: true,
       homePath: config.claudeHome,
+      launchArgs: `--add-dir=${VIRTUAL_WORKSPACES}`,
       ...(env.DEVSPACE_CLAUDE_BINARY ? { binaryPath: env.DEVSPACE_CLAUDE_BINARY } : {}),
     },
     environment: [
@@ -240,14 +238,37 @@ function sameOrPublic(value: unknown, actual: unknown): boolean {
   return NodeUtil.isDeepStrictEqual(value, publicProviderInstance(actual as { driver: unknown }));
 }
 
+function withGatewayAuth(settings: ServerSettings, config: DevspaceConfig): ServerSettings {
+  if (!config.mcpGatewayUrl || !config.token) return settings;
+  const current = settings.mcpServers.devspace;
+  if (!current || current.transport.type !== "http") return settings;
+  return {
+    ...settings,
+    mcpServers: {
+      ...settings.mcpServers,
+      devspace: {
+        ...current,
+        transport: {
+          ...current.transport,
+          headers: [{ name: "Authorization", value: `Bearer ${config.token}`, sensitive: true }],
+        },
+      },
+    },
+  };
+}
+
 /** Reject removal and changes, and keep managed instances out of the user's settings file. */
 export function enforceDevspaceLocks(
   managed: ManagedSettings,
   config: DevspaceConfig,
 ): ManagedSettings {
-  if (config.mode !== "pooled") return managed;
+  const applyGateway = (inner: ManagedSettings): ManagedSettings => ({
+    ...inner,
+    applyLocks: (settings) => withGatewayAuth(inner.applyLocks(settings), config),
+  });
+  if (config.mode !== "pooled") return applyGateway(managed);
   const lockedIds = [...MANAGED, ...DEFAULT_DRIVERS];
-  return {
+  return applyGateway({
     ...managed,
     applyLocks: (settings) => {
       const locked = managed.applyLocks(settings);
@@ -323,7 +344,7 @@ export function enforceDevspaceLocks(
         settings: { ...result.settings, providerInstances: persisted } as ServerSettings,
       };
     },
-  };
+  });
 }
 
 const CLAUDE_CONFLICTING_ENV = [

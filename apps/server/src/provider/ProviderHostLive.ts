@@ -10,6 +10,7 @@ import { canReadThreadAttachment, resolveAttachmentPath } from "../attachmentSto
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as ServerConfig from "../config.ts";
+import { lazyProviderInit, waitForLazyProviderInit } from "../devspace/processEnv.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as ServerLifecycleEvents from "../serverLifecycleEvents.ts";
 import { isOtherServerOnBaseDir } from "../serverOwnership.ts";
@@ -60,7 +61,13 @@ export const layer = Layer.effect(
       isBaseDirShared: Effect.sync(() => isOtherServerOnBaseDir(config.baseDir, config.stateDir)),
       ...Option.match(lifecycleEvents, {
         onNone: () => ({}),
-        onSome: (events) => ({ awaitServerReady: events.awaitReady }),
+        onSome: (events) => ({
+          awaitServerReady: lazyProviderInit()
+            ? events.awaitReady.pipe(
+                Effect.andThen(Effect.promise(() => waitForLazyProviderInit())),
+              )
+            : events.awaitReady,
+        }),
       }),
       ...Option.match(portDiscovery, {
         onNone: () => ({}),

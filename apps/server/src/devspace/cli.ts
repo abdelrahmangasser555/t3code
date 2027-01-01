@@ -2,8 +2,10 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 
-import { atomicWriteJson, readDevspaceConfig } from "./config.ts";
+import { atomicWriteJson, readDevspaceConfig, type Env } from "./config.ts";
+import { applyDevspaceRuntimeEnv } from "./processEnv.ts";
 import { readStatus, releaseMetadata, statusIsLive } from "./release.ts";
+import { desktopAppCommand, resolveLaunchWindow } from "./window.ts";
 import { DEVSPACE_CODE_APP_ID, resolveDevspaceBrand } from "@t3tools/shared/devspaceBrand";
 
 const cliAppName = () => resolveDevspaceBrand(process.env, true)!.name;
@@ -16,14 +18,22 @@ const HELP = [
   "  --base-dir <dir>                 " + cliAppName() + " data folder",
   "  --status-file <file>             Status and health file",
   "  --host <host>                    Web server host (default 127.0.0.1)",
-  "  --port <port>                    Web server port (default 3773)",
+  "  --port <port>                    Web server port (default 3773; also PORT / DEVSPACE_PORT)",
   "  --mcp-host <host>                MCP harness host",
   "  --mcp-port <port>                MCP harness port (default 3103)",
   "  --expect-version <version>       Refuse to start unless this version is installed",
   "  --output <file>                  Write the release manifest to a file",
   "  --timeout <seconds>              Stop timeout (default 15)",
   "",
+  "G3 Code starts in its own native window (Tauri WebviewWindow, a browser window, or the",
+  "t3code desktop app). It is not framed. After GET /health is ready, POST /devspace/bootstrap",
+  "with a one-time code (body only; never a query string) to set the session cookie.",
+  "",
   "Set DEVSPACE_CODE_APP_NAME to change the application name.",
+  "Set DEVSPACE_LAUNCH_WINDOW=browser|desktop to open a host window (default: none, launcher owns it).",
+  "",
+  "RAM: spawn with --max-old-space-size=384 --max-semi-space-size=8 (do not pass --enable-source-maps).",
+  "and a packed `t3` (or node apps/server/dist/bin.mjs). Vite/dev URLs are ignored.",
 ].join(String.fromCharCode(10));
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -37,6 +47,17 @@ function port(value: string, name: string): string {
     throw new Error(name + " must be a port from 1 to 65535.");
   }
   return value;
+}
+
+export function resolveDevspaceListenPort(
+  values: { readonly port?: string },
+  env: Env = process.env,
+): string {
+  return port(
+    values.port ??
+      (env.DEVSPACE_PORT?.trim() || env.PORT?.trim() || env.T3CODE_PORT?.trim() || "3773"),
+    "--port",
+  );
 }
 
 /** Returns true when the command is complete, false when argv now describes the server to run. */
@@ -80,6 +101,7 @@ export async function runDevspaceCli(): Promise<boolean> {
   }
 
   process.env.T3CODE_DEVSPACE = "1";
+  applyDevspaceRuntimeEnv();
   const mapping: Array<[string | undefined, string]> = [
     [values.subscription, "DEVSPACE_SUBSCRIPTION_MODE"],
     [values.workspaces && NodePath.resolve(values.workspaces), "DEVSPACE_WORKSPACES_DIR"],
@@ -187,10 +209,22 @@ export async function runDevspaceCli(): Promise<boolean> {
   }
   if (live) throw new Error(cliAppName() + " is already running for this DevSpace status file.");
   NodeFS.mkdirSync(config.workspacesDir, { recursive: true });
+  NodeFS.mkdirSync(config.skillsDir, { recursive: true });
+  NodeFS.mkdirSync(config.brainDir, { recursive: true });
   NodeFS.mkdirSync(config.baseDir, { recursive: true, mode: 0o700 });
+  process.chdir(config.workspacesDir);
   const host = values.host ?? (process.env.DEVSPACE_HOST?.trim() || "127.0.0.1");
-  const serverPort = port(values.port ?? (process.env.DEVSPACE_PORT?.trim() || "3773"), "--port");
+  const serverPort = resolveDevspaceListenPort(values);
   process.env.T3CODE_HOME = config.baseDir;
+  // Never auto-open a pairing URL (that would put a token in a query string). The launcher
+  // opens a native WebviewWindow / browser / desktop window and POSTs /devspace/bootstrap.
+  process.env.T3CODE_NO_BROWSER = process.env.T3CODE_NO_BROWSER || "1";
+  if (resolveLaunchWindow() === "desktop" && !process.env.T3CODE_DESKTOP_BIN?.trim()) {
+    const desktop = desktopAppCommand();
+    if (desktop) {
+      process.env.T3CODE_DESKTOP_BIN = desktop.command;
+    }
+  }
   process.argv = [
     ...process.argv.slice(0, 2),
     "serve",

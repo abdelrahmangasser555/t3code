@@ -1,4 +1,9 @@
-import { rememberDevspaceBaseDir } from "../devspace/config.ts";
+import {
+  devspaceEnabled,
+  readDevspaceConfig,
+  rememberDevspaceBaseDir,
+} from "../devspace/config.ts";
+import { frameAncestors } from "../devspace/csp.ts";
 import * as NetService from "@t3tools/shared/Net";
 import { isWildcardHost, normalizeHostname } from "@t3tools/shared/hostClassification";
 import {
@@ -267,10 +272,12 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     () => "web",
   );
 
-  const devUrl = Option.getOrElse(
-    resolveOptionPrecedence(normalizedFlags.devUrl, Option.fromUndefinedOr(env.devUrl)),
-    () => undefined,
-  );
+  const devUrl = devspaceEnabled()
+    ? undefined
+    : Option.getOrElse(
+        resolveOptionPrecedence(normalizedFlags.devUrl, Option.fromUndefinedOr(env.devUrl)),
+        () => undefined,
+      );
   const devAuthToken =
     mode === "web" && devUrl !== undefined ? yield* DevAuthTokenConfig : undefined;
   const explicitBaseDir = resolveOptionPrecedence(
@@ -285,7 +292,9 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   rememberDevspaceBaseDir(baseDir);
   const rawCwd = Option.isSome(normalizedFlags.cwd)
     ? yield* normalizeServerCwdArgument(normalizedFlags.cwd.value)
-    : process.cwd();
+    : devspaceEnabled()
+      ? (readDevspaceConfig()?.workspacesDir ?? process.cwd())
+      : process.cwd();
   const cwd = path.resolve(yield* expandHomePath(rawCwd));
   const derivedPaths = yield* ServerConfig.deriveServerPaths(baseDir, devUrl, {
     baseDirIsExplicit: Option.isSome(explicitBaseDir),
@@ -351,7 +360,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
       normalizedFlags.autoBootstrapProjectFromCwd,
       Option.fromUndefinedOr(env.autoBootstrapProjectFromCwd),
     ),
-    () => mode === "web",
+    () => (devspaceEnabled() ? false : mode === "web"),
   );
   const logWebSocketEvents = Option.getOrElse(
     resolveOptionPrecedence(
@@ -493,7 +502,9 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     staticDir,
     devUrl,
     ...(devAuthToken === undefined ? {} : { devAuthToken }),
-    devAllowedOrigins: env.devAllowedOrigins,
+    devAllowedOrigins: [
+      ...new Set([...env.devAllowedOrigins, ...(devspaceEnabled() ? frameAncestors() : [])]),
+    ],
     noBrowser,
     startupPresentation,
     desktopBootstrapToken,

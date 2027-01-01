@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 
 import { CLAUDE_INSTANCE, CODEX_INSTANCE, type DevspaceConfig, isRecord } from "./config.ts";
+import { markLazyProviderInit } from "./processEnv.ts";
 import { devspaceAppName } from "@t3tools/shared/devspaceBrand";
 
 const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
@@ -137,11 +138,7 @@ function real(path: string): string | undefined {
   }
 }
 
-export function resolveWorkspacePath(
-  config: DevspaceConfig,
-  path: string,
-  allowWorktree = false,
-): string {
+function resolveWorkspacePath(config: DevspaceConfig, path: string, allowWorktree = false): string {
   const root = real(config.workspacesDir);
   if (!root) throw new HarnessError("The DevSpace workspaces folder does not exist.");
   const resolved = real(NodePath.resolve(root, path));
@@ -211,7 +208,7 @@ function validBranch(value: string): boolean {
   );
 }
 
-export function pooledSelection(provider?: string, model?: string) {
+function pooledSelection(provider?: string, model?: string) {
   const preferred = process.env.DEVSPACE_DEFAULT_PROVIDER?.trim() || "claude";
   const selected = provider ?? preferred;
   const instanceId =
@@ -512,8 +509,10 @@ export function createHarness(options: {
       case "list_threads":
         return listThreads(args);
       case "create_thread":
+        markLazyProviderInit();
         return createThread(args);
       case "send_prompt": {
+        markLazyProviderInit();
         const threadId = required(args, "threadId");
         const prompt = required(args, "prompt");
         const mode = optional(args, "mode") ?? "queue";
